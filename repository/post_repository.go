@@ -3,6 +3,7 @@ package repository
 import (
 	"fmt"
 	"log"
+	"sns-app/model"
 
 	_ "github.com/go-sql-driver/mysql"
 )
@@ -30,4 +31,39 @@ func CreatePost(content string, createdUserID int) (int, error) {
 
 	// IDを返却
 	return int(id), nil
+}
+
+// 投稿の一覧検索
+func SearchPostAll() ([]model.Post, error) {
+	// SQLを定義
+	query := "SELECT id, content, user_id, created_at, updated_at FROM posts"
+
+	// SELECTのSQLを実行
+	rows, err := db.Query(query)
+	if err != nil {
+		// エラーログの出力
+		log.Printf("投稿の一覧検索に失敗しました: %v", err)
+		return nil, fmt.Errorf("投稿の一覧検索に失敗しました: %w", err)
+	}
+
+	// rowsをclose
+	defer rows.Close()
+
+	// 一覧データを格納するスライスを定義
+	var posts []model.Post
+
+	// 一覧データを読み取りスライスに登録
+	for rows.Next() {
+		var post model.Post
+		err := rows.Scan(&post.ID, &post.Content, &post.UserID, &post.CreatedAt, &post.UpdatedAt)
+		if err != nil {
+			// エラーログの出力
+			log.Printf("投稿データの読み取りに失敗しました: %v", err)
+			return nil, fmt.Errorf("投稿データの読み取りに失敗しました: %w", err)
+		}
+		posts = append(posts, post)
+	}
+
+	// 投稿データの一覧を返却
+	return posts, nil
 }
