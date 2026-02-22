@@ -17,6 +17,25 @@ func init() {
 	godotenv.Load()
 }
 
+// CORSミドルウェア
+func enableCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// CORSヘッダーを設定（必要に応じて制限することも可能）
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+
+		// OPTIONSメソッドへの即時レスポンス（Preflightリクエスト対応）
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+
+		// 通常処理
+		next.ServeHTTP(w, r)
+	})
+}
+
 func main() {
 
 	// 環境変数からデータを取得
@@ -42,9 +61,12 @@ func main() {
 	r.HandleFunc("/posts/{id:[0-9]+}", handler.UpdateHandler).Methods("PUT")
 	r.HandleFunc("/posts/{id:[0-9]+}", handler.DeleteHandler).Methods("DELETE")
 
+	// CORSミドルウェアを適用
+	corsRouter := enableCORS(r)
+
 	// APIサーバを起動
 	log.Println("APIサーバを起動しました。ポート: " + apiport)
-	if err := http.ListenAndServe(":"+apiport, r); err != nil {
+	if err := http.ListenAndServe(":"+apiport, corsRouter); err != nil {
 		log.Fatal(err)
 	}
 }
