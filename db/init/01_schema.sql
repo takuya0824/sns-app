@@ -1,9 +1,25 @@
--- posts テーブル（Homebrew MySQL の sns_app.posts から移行）
+-- MySQL のコンテナの初回起動時（ボリュームが空のとき）だけ実行される
+
+-- ユーザー（Cognito のユーザーと 1 対 1）
+-- API が初めてそのユーザーのトークンを受け取ったときに作る
+CREATE TABLE IF NOT EXISTS users (
+  id           INT          NOT NULL AUTO_INCREMENT,
+  cognito_sub  VARCHAR(64)  NOT NULL,
+  email        VARCHAR(255) NOT NULL,
+  display_name VARCHAR(30)  NOT NULL DEFAULT '',
+  created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_users_cognito_sub (cognito_sub)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- 投稿
 CREATE TABLE IF NOT EXISTS posts (
   id         INT      NOT NULL AUTO_INCREMENT,
   content    TEXT     NOT NULL,
   user_id    INT      NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (id)
+  PRIMARY KEY (id),
+  CONSTRAINT fk_posts_user FOREIGN KEY (user_id) REFERENCES users (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

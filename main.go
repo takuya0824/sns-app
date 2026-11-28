@@ -63,6 +63,8 @@ func main() {
 	r.HandleFunc("/signup", handler.SignupHandler).Methods("POST")
 	r.HandleFunc("/confirmcode", handler.ConfirmSignupHandler).Methods("POST")
 	r.HandleFunc("/login", handler.LoginHandler).Methods("POST")
+	r.HandleFunc("/me", handler.GetMeHandler).Methods("GET")
+	r.HandleFunc("/me", handler.UpdateMeHandler).Methods("PUT")
 
 	// CORSミドルウェアを適用
 	corsRouter := enableCORS(r)
