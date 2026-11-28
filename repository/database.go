@@ -11,8 +11,10 @@ var db *sql.DB
 // データベースの初期化を行う関数
 func InitDB(user, password, host, port, dbname string) (err error) {
 	// MySQLへの接続文字列を作成
+	// MySQL（compose.yaml の TZ=Asia/Tokyo）は日時を日本時間で保存するので、
+	// loc で読み込むときのタイムゾーンを合わせる（指定しないと UTC とみなされ 9 時間ずれる）
 	dataSourceName := fmt.Sprintf(
-		"%s:%s@tcp(%s:%s)/%s?parseTime=true", user, password, host, port, dbname)
+		"%s:%s@tcp(%s:%s)/%s?parseTime=true&loc=Asia%%2FTokyo", user, password, host, port, dbname)
 
 	// MySQLに接続
 	db, err = sql.Open("mysql", dataSourceName)
