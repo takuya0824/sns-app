@@ -2,178 +2,163 @@ package handler
 
 import (
 	"encoding/json"
-	"log"
+	"errors"
 	"net/http"
-	"os"
 	"strconv"
+	"strings"
 
-	model "sns-app/model"
+	"sns-app/model"
 	"sns-app/repository"
-	auth "sns-app/util"
 
 	"github.com/gorilla/mux"
 )
 
+// 投稿の作成・更新で受け取る本文
+type postRequest struct {
+	Content string `json:"content"`
+}
+
+func decodeContent(w http.ResponseWriter, r *http.Request) (string, bool) {
+	var req postRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "リクエストの形式が不正です", http.StatusBadRequest)
+		return "", false
+	}
+	content := strings.TrimSpace(req.Content)
+	if content == "" {
+		http.Error(w, "投稿の内容を入力してください", http.StatusBadRequest)
+		return "", false
+	}
+	return content, true
+}
+
+// 投稿者本人かを確かめる。投稿がなければ 404、本人でなければ 403 を書いて false を返す
+func authorizeOwner(w http.ResponseWriter, postID int, user *model.User) bool {
+	ownerID, err := repository.FindPostOwner(postID)
+	if errors.Is(err, repository.ErrNotFound) {
+		http.Error(w, "投稿が見つかりません", http.StatusNotFound)
+		return false
+	}
+	if err != nil {
+		http.Error(w, "投稿の取得に失敗しました", http.StatusInternalServerError)
+		return false
+	}
+	if ownerID != user.ID {
+		http.Error(w, "この投稿を変更する権限がありません", http.StatusForbidden)
+		return false
+	}
+	return true
+}
+
 // Createハンドラ関数
 func CreateHandler(w http.ResponseWriter, r *http.Request) {
-	jwksURL := os.Getenv("JWKS_URL")
-	if !auth.IsAuthenticated(r, jwksURL) {
-		http.Error(w, "認証エラー", http.StatusUnauthorized)
+	user := currentUser(w, r)
+	if user == nil {
 		return
 	}
 
-	// リクエストのBodyデータを格納するオブジェクトを定義
-	var post model.Post
-
-	// リクエストのBodyからJSONデータを取得し、post構造体に格納
-	if err := json.NewDecoder(r.Body).Decode(&post); err != nil {
-		http.Error(w, "リクエストの形式が不正です", http.StatusBadRequest)
+	content, ok := decodeContent(w, r)
+	if !ok {
 		return
 	}
 
-	// 登録処理を実行
-	id, err := repository.CreatePost(post.Content, post.UserID)
+	// 投稿者はリクエストの本文ではなく、トークンから決める
+	id, err := repository.CreatePost(content, user.ID)
 	if err != nil {
 		http.Error(w, "投稿データの登録に失敗しました", http.StatusInternalServerError)
 		return
 	}
 
-	// レスポンスのBodyに、登録されたレコードのIDを指定
-	response := map[string]interface{}{
+	writeJSON(w, http.StatusCreated, map[string]any{
 		"message": "登録が成功しました",
 		"id":      id,
-	}
-
-	// レスポンスを返却
-	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(response)
+	})
 }
 
 // Indexハンドラ関数
 func IndexHandler(w http.ResponseWriter, r *http.Request) {
-	jwksURL := os.Getenv("JWKS_URL")
-	if jwksURL == "" {
-		http.Error(w, "JWKS_URLが設定されていません", http.StatusInternalServerError)
-		return
-	}
-	if !auth.IsAuthenticated(r, jwksURL) {
-		http.Error(w, "認証エラー", http.StatusUnauthorized)
+	user := currentUser(w, r)
+	if user == nil {
 		return
 	}
 
-	// 検索処理の実行
-	posts, err := repository.SearchPostAll()
+	posts, err := repository.SearchPostAll(user.ID)
 	if err != nil {
 		http.Error(w, "投稿データの検索に失敗しました", http.StatusInternalServerError)
 		return
 	}
 
-	// ステータスコードに「200：OK」を設定
-	w.WriteHeader(http.StatusOK)
-
-	// postsデータのスライスをレスポンスとして設定
-	json.NewEncoder(w).Encode(posts)
+	writeJSON(w, http.StatusOK, posts)
 }
 
 // Showハンドラ関数
 func ShowHandler(w http.ResponseWriter, r *http.Request) {
-	jwksURL := os.Getenv("JWKS_URL")
-	if !auth.IsAuthenticated(r, jwksURL) {
-		http.Error(w, "認証エラー", http.StatusUnauthorized)
+	user := currentUser(w, r)
+	if user == nil {
 		return
 	}
 
-	vars := mux.Vars(r)
-	id, _ := strconv.Atoi(vars["id"])
+	id, _ := strconv.Atoi(mux.Vars(r)["id"])
 
-	// 検索処理の実行
-	post, err := repository.SearchPost(id)
+	post, err := repository.SearchPost(id, user.ID)
+	if errors.Is(err, repository.ErrNotFound) {
+		http.Error(w, "投稿が見つかりません", http.StatusNotFound)
+		return
+	}
 	if err != nil {
 		http.Error(w, "投稿データの検索に失敗しました", http.StatusInternalServerError)
 		return
 	}
 
-	// ステータスコードに「200：OK」を設定
-	w.WriteHeader(http.StatusOK)
-
-	// レスポンスのBodyに、検索した投稿データを設定
-	json.NewEncoder(w).Encode(post)
+	writeJSON(w, http.StatusOK, post)
 }
 
-// Updateハンドラ関数
+// Updateハンドラ関数（投稿者本人だけ）
 func UpdateHandler(w http.ResponseWriter, r *http.Request) {
-	jwksURL := os.Getenv("JWKS_URL")
-	if !auth.IsAuthenticated(r, jwksURL) {
-		http.Error(w, "認証エラー", http.StatusUnauthorized)
+	user := currentUser(w, r)
+	if user == nil {
 		return
 	}
 
-	vars := mux.Vars(r)
-	id, _ := strconv.Atoi(vars["id"])
+	id, _ := strconv.Atoi(mux.Vars(r)["id"])
 
-	// リクエストのBodyデータを格納するオブジェクトを定義
-	var post model.Post
-	if err := json.NewDecoder(r.Body).Decode(&post); err != nil {
-		http.Error(w, "リクエストの形式が不正です", http.StatusBadRequest)
+	content, ok := decodeContent(w, r)
+	if !ok {
+		return
+	}
+	if !authorizeOwner(w, id, user) {
 		return
 	}
 
-	// 更新処理の実行
-	update_count, err := repository.UpdatePost(id, post.Content, post.UserID)
-	if err != nil {
-		log.SetFlags(log.LstdFlags | log.Lshortfile)
+	if err := repository.UpdatePost(id, content); err != nil {
 		http.Error(w, "更新処理に失敗しました", http.StatusInternalServerError)
 		return
 	}
 
-	// 更新件数が0件の場合、404エラーを返す
-	if update_count == 0 {
-		http.Error(w, "更新対象のリソースが見つかりません", http.StatusNotFound)
-		return
-	}
-
-	// レスポンスのBodyに更新件数をセット
-	response := map[string]interface{}{
-		"message":     "更新が成功しました",
-		"updateCount": int(update_count),
-	}
-
-	// レスポンスを返却
-	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(response)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"message": "更新が成功しました",
+	})
 }
 
-// Deleteハンドラ関数
+// Deleteハンドラ関数（投稿者本人だけ）
 func DeleteHandler(w http.ResponseWriter, r *http.Request) {
-	jwksURL := os.Getenv("JWKS_URL")
-	if !auth.IsAuthenticated(r, jwksURL) {
-		http.Error(w, "認証エラー", http.StatusUnauthorized)
+	user := currentUser(w, r)
+	if user == nil {
 		return
 	}
 
-	vars := mux.Vars(r)
-	id, _ := strconv.Atoi(vars["id"])
+	id, _ := strconv.Atoi(mux.Vars(r)["id"])
 
-	// 削除処理の実行
-	delete_count, err := repository.DeletePost(id)
-	if err != nil {
+	if !authorizeOwner(w, id, user) {
+		return
+	}
+
+	if err := repository.DeletePost(id); err != nil {
 		http.Error(w, "削除処理に失敗しました", http.StatusInternalServerError)
 		return
 	}
 
-	// 削除件数が0件の場合、404エラーを返す
-	if delete_count == 0 {
-		http.Error(w, "削除対象のリソースが見つかりません", http.StatusNotFound)
-		return
-	}
-
-	// レスポンスのBodyに削除件数をセット
-	response := map[string]interface{}{
-		"message":      "削除が成功しました",
-		"deletedCount": int(delete_count),
-	}
-
-	// ステータスコード200を返す
-	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(response)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"message": "削除が成功しました",
+	})
 }

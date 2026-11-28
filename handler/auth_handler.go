@@ -2,9 +2,11 @@ package handler
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"sns-app/model"
 	auth "sns-app/util"
 
 	"github.com/aws/aws-sdk-go/aws"
@@ -24,12 +26,19 @@ func SignupHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 表示名（Cognito の name 属性に入れ、初めて API を使うときに users テーブルへ写す）
+	displayName, ok := model.NormalizeDisplayName(req.Name)
+	if !ok {
+		http.Error(w, fmt.Sprintf("表示名は1〜%d文字で入力してください", model.MaxDisplayNameLength), http.StatusBadRequest)
+		return
+	}
+
 	// CognitoのクライアントIDとシークレットを環境変数から取得
 	clientID := os.Getenv("COGNITO_CLIENT_ID")
 	clientSecret := os.Getenv("COGNITO_CLIENT_SECRET")
 
 	// サインアップ処理を実行
-	result, err := auth.Signup(clientID, clientSecret, req.Email, req.Password)
+	result, err := auth.Signup(clientID, clientSecret, req.Email, req.Password, displayName)
 	if err != nil {
 		log.Println("Signupエラー:", err)
 		http.Error(w, "サインアップに失敗しました", http.StatusInternalServerError)
