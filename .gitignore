@@ -13,3 +13,6 @@ crash.log
 
 # Claude Code 向けの案内（git の管理外）
 CLAUDE.md
+
+# 手元だけのメモ（構成図の定義など）
+notes/
