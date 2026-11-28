@@ -4,8 +4,9 @@
 
 ## 主な機能
 
-- メールアドレスとパスワードでのユーザー登録（確認コードをメールで送る）とログイン
-- 投稿の一覧・詳細・作成・更新・削除（Bearer トークンでの認証が必要）
+- メールアドレス・パスワード・表示名でのユーザー登録（確認コードをメールで送る）とログイン
+- 投稿の一覧・詳細・作成・更新・削除（Bearer トークンでの認証が必要）。投稿者はトークンから決まり、編集・削除は投稿者本人だけができる
+- 表示名の確認・変更
 
 ## 技術スタック
 
@@ -15,7 +16,7 @@
 | データベース | MySQL（ローカルは Docker Compose） | 8.4 |
 | 認証 | Amazon Cognito（aws-sdk-go）、JWT の検証（golang-jwt / keyfunc） | aws-sdk-go v1.55 / jwt v5 / keyfunc v2 |
 | IaC | Terraform（AWS プロバイダー） | Terraform 1.6 以上 / AWS プロバイダー 6.x |
-| フロントエンド | sns-app-front（別リポジトリ、HTML / CSS / JavaScript） | - |
+| フロントエンド | sns-app-front（別リポジトリ、React + TypeScript） | - |
 
 ## アーキテクチャ構成図
 
@@ -28,15 +29,21 @@ sns-app/
 ├── main.go                  # 起動・ルーティング・CORS
 ├── handler/
 │   ├── auth_handler.go      # /signup・/confirmcode・/login
-│   └── post_handler.go      # /posts の CRUD（各ハンドラーで認証を確認）
+│   ├── current_user.go      # トークンの検証と、リクエストしたユーザーの取得・登録
+│   ├── me_handler.go        # /me（表示名の確認・変更）
+│   └── post_handler.go      # /posts の CRUD（編集・削除は投稿者本人だけ）
 ├── util/
 │   └── auth.go              # Cognito の呼び出しと JWT の検証
 ├── repository/
 │   ├── database.go          # MySQL への接続
+│   ├── user_repository.go   # users テーブルへの SQL
 │   └── post_repository.go   # posts テーブルへの SQL
 ├── model/
+│   ├── user.go              # User 構造体と表示名のチェック
 │   └── post.go              # Post 構造体
-├── db/init/                 # MySQL の初回起動時に実行する SQL（テーブル作成・初期データ）
+├── db/
+│   ├── init/                # MySQL の初回起動時に実行する SQL（テーブル作成）
+│   └── migrations/          # すでに動いている DB を変えるための SQL
 ├── infra/                   # Cognito のユーザープールを作る Terraform
 ├── compose.yaml             # ローカル開発用の MySQL
 ├── .env.example             # 環境変数サンプル
@@ -114,6 +121,20 @@ go run .                      # API を起動
 - `db/init/` の SQL は、MySQL のボリュームが空のとき（初回起動時）だけ実行される。作り直すときは `docker compose down -v` でボリュームごと消す
 - 画面から使うときは sns-app-front を起動する
 
+#### DB の変更を反映する
+
+すでに動いている DB には `db/init/` の変更が反映されないので、`db/migrations/` の SQL を番号順に手で実行する。
+
+```bash
+set -a; . ./.env; set +a
+docker exec -i -e MYSQL_PWD="$DB_PASSWORD" sns-app-db \
+  mysql -uroot "$DB_NAME" --default-character-set=utf8mb4 < db/migrations/001_add_users.sql
+```
+
+| ファイル | 内容 |
+|---|---|
+| `001_add_users.sql` | `users` テーブルを追加し、`posts.user_id` に外部キーを付ける。**既存の投稿はすべて削除する** |
+
 ### 動作確認
 
 ```bash
@@ -136,13 +157,15 @@ curl -s http://localhost:8080/posts -H 'Authorization: Bearer <access_token>'
 
 | メソッド | パス | 認証 | 内容 |
 |---|---|---|---|
-| `POST` | `/signup` | 不要 | ユーザー登録（`email`・`password`）。確認コードがメールで届く |
+| `POST` | `/signup` | 不要 | ユーザー登録（`email`・`password`・`name`）。`name` は表示名（1〜30 文字）。確認コードがメールで届く |
 | `POST` | `/confirmcode` | 不要 | 確認コードの入力（`email`・`confirmation_code`） |
 | `POST` | `/login` | 不要 | ログイン（`email`・`password`）。`access_token`・`id_token`・`refresh_token` を返す |
-| `GET` | `/posts` | 必要 | 投稿の一覧 |
-| `POST` | `/posts` | 必要 | 投稿の作成（`content`・`user_id`） |
-| `GET` | `/posts/{id}` | 必要 | 投稿の詳細 |
-| `PUT` | `/posts/{id}` | 必要 | 投稿の更新（`content`・`user_id`） |
-| `DELETE` | `/posts/{id}` | 必要 | 投稿の削除 |
+| `GET` | `/me` | 必要 | ログインしているユーザー（`id`・`email`・`display_name`） |
+| `PUT` | `/me` | 必要 | 表示名の変更（`display_name`、1〜30 文字） |
+| `GET` | `/posts` | 必要 | 投稿の一覧（新しい順）。各投稿に投稿者の表示名 `author_name` と、自分の投稿かどうか `is_mine` が付く |
+| `POST` | `/posts` | 必要 | 投稿の作成（`content`）。投稿者はトークンのユーザーになる |
+| `GET` | `/posts/{id}` | 必要 | 投稿の詳細。なければ 404 |
+| `PUT` | `/posts/{id}` | 必要 | 投稿の更新（`content`）。投稿者本人でなければ 403 |
+| `DELETE` | `/posts/{id}` | 必要 | 投稿の削除。投稿者本人でなければ 403 |
 
-認証が必要な API には `Authorization: Bearer <access_token>` を付ける。
+認証が必要な API には `Authorization: Bearer <access_token>`（`/login` で受け取ったアクセストークン）を付ける。ID トークンやほかのアプリのトークンは 401 になる。
