@@ -3,3 +3,13 @@
 *.tmp
 *.db
 vendor/
+
+# Terraform（state にはクライアントシークレットが平文で入る）
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log
+
+# Claude Code 向けの案内（git の管理外）
+CLAUDE.md

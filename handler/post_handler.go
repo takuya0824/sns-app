@@ -4,16 +4,24 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"os"
 	"strconv"
 
 	model "sns-app/model"
 	"sns-app/repository"
+	auth "sns-app/util"
 
 	"github.com/gorilla/mux"
 )
 
 // Createハンドラ関数
 func CreateHandler(w http.ResponseWriter, r *http.Request) {
+	jwksURL := os.Getenv("JWKS_URL")
+	if !auth.IsAuthenticated(r, jwksURL) {
+		http.Error(w, "認証エラー", http.StatusUnauthorized)
+		return
+	}
+
 	// リクエストのBodyデータを格納するオブジェクトを定義
 	var post model.Post
 
@@ -43,6 +51,16 @@ func CreateHandler(w http.ResponseWriter, r *http.Request) {
 
 // Indexハンドラ関数
 func IndexHandler(w http.ResponseWriter, r *http.Request) {
+	jwksURL := os.Getenv("JWKS_URL")
+	if jwksURL == "" {
+		http.Error(w, "JWKS_URLが設定されていません", http.StatusInternalServerError)
+		return
+	}
+	if !auth.IsAuthenticated(r, jwksURL) {
+		http.Error(w, "認証エラー", http.StatusUnauthorized)
+		return
+	}
+
 	// 検索処理の実行
 	posts, err := repository.SearchPostAll()
 	if err != nil {
@@ -59,6 +77,12 @@ func IndexHandler(w http.ResponseWriter, r *http.Request) {
 
 // Showハンドラ関数
 func ShowHandler(w http.ResponseWriter, r *http.Request) {
+	jwksURL := os.Getenv("JWKS_URL")
+	if !auth.IsAuthenticated(r, jwksURL) {
+		http.Error(w, "認証エラー", http.StatusUnauthorized)
+		return
+	}
+
 	vars := mux.Vars(r)
 	id, _ := strconv.Atoi(vars["id"])
 
@@ -78,6 +102,12 @@ func ShowHandler(w http.ResponseWriter, r *http.Request) {
 
 // Updateハンドラ関数
 func UpdateHandler(w http.ResponseWriter, r *http.Request) {
+	jwksURL := os.Getenv("JWKS_URL")
+	if !auth.IsAuthenticated(r, jwksURL) {
+		http.Error(w, "認証エラー", http.StatusUnauthorized)
+		return
+	}
+
 	vars := mux.Vars(r)
 	id, _ := strconv.Atoi(vars["id"])
 
@@ -115,6 +145,12 @@ func UpdateHandler(w http.ResponseWriter, r *http.Request) {
 
 // Deleteハンドラ関数
 func DeleteHandler(w http.ResponseWriter, r *http.Request) {
+	jwksURL := os.Getenv("JWKS_URL")
+	if !auth.IsAuthenticated(r, jwksURL) {
+		http.Error(w, "認証エラー", http.StatusUnauthorized)
+		return
+	}
+
 	vars := mux.Vars(r)
 	id, _ := strconv.Atoi(vars["id"])
 
