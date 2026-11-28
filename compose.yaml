@@ -1,0 +1,24 @@
+# ローカル開発用 MySQL
+# 接続情報は同じディレクトリの .env（DB_PASSWORD / DB_NAME / DB_PORT）から読み込む
+services:
+  db:
+    image: mysql:8.4
+    container_name: sns-app-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_DATABASE: ${DB_NAME}
+      TZ: Asia/Tokyo
+    ports:
+      - "${DB_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      # 初回起動時（ボリュームが空のとき）だけ実行される
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  mysql_data:
