@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS users (
   cognito_sub  VARCHAR(64)  NOT NULL,
   email        VARCHAR(255) NOT NULL,
   display_name VARCHAR(30)  NOT NULL DEFAULT '',
+  -- 最後にログアウトした日時。これ以前に発行されたトークンは API が拒否する
+  signed_out_at DATETIME    NULL DEFAULT NULL,
   created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),

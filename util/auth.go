@@ -21,6 +21,10 @@ import (
 
 const region = "ap-northeast-1"
 
+// アクセストークンを入れる Cookie の名前
+// localhost の Cookie はポートで分かれないので、ほかのプロジェクトとぶつからない名前にする
+const AccessTokenCookie = "sns_app_access_token"
+
 // トークンがない・不正・期限切れのときに返すエラー
 var ErrUnauthorized = errors.New("unauthorized")
 
@@ -144,6 +148,14 @@ func GetUserProfile(accessToken string) (email string, name string, err error) {
 	return email, name, nil
 }
 
+// アクセストークンで、そのユーザーのすべてのセッション（トークン）を Cognito 側で取り消す
+func GlobalSignOut(accessToken string) error {
+	_, err := newCognitoClient().GlobalSignOut(&cognitoidentityprovider.GlobalSignOutInput{
+		AccessToken: aws.String(accessToken),
+	})
+	return err
+}
+
 // JWKS（トークンの検証に使う公開鍵）は最初の 1 回だけ取得し、あとは keyfunc が裏で更新する
 var (
 	jwksMu sync.Mutex
@@ -175,17 +187,17 @@ func getJWKS(jwksURL string) (*keyfunc.JWKS, error) {
 type TokenUser struct {
 	Sub         string // Cognito のユーザー ID
 	AccessToken string
+	IssuedAt    time.Time // トークンの発行日時（iat）。ログアウトより前のトークンを拒否するのに使う
 }
 
-// Authorization ヘッダーの Bearer トークンを検証する
+// Cookie のアクセストークンを検証する
 // 署名・有効期限に加えて、発行元（ユーザープール）・クライアント ID・トークンの種類（アクセストークン）を確かめる
 func Authenticate(r *http.Request) (*TokenUser, error) {
-	const prefix = "Bearer "
-	authHeader := r.Header.Get("Authorization")
-	if !strings.HasPrefix(authHeader, prefix) {
+	cookie, err := r.Cookie(AccessTokenCookie)
+	if err != nil || cookie.Value == "" {
 		return nil, ErrUnauthorized
 	}
-	accessToken := strings.TrimPrefix(authHeader, prefix)
+	accessToken := cookie.Value
 
 	jwksURL := os.Getenv("JWKS_URL")
 	clientID := os.Getenv("COGNITO_CLIENT_ID")
@@ -221,8 +233,9 @@ func Authenticate(r *http.Request) (*TokenUser, error) {
 	}
 
 	sub, _ := claims["sub"].(string)
-	if sub == "" {
+	iat, err := claims.GetIssuedAt()
+	if sub == "" || err != nil || iat == nil {
 		return nil, ErrUnauthorized
 	}
-	return &TokenUser{Sub: sub, AccessToken: accessToken}, nil
+	return &TokenUser{Sub: sub, AccessToken: accessToken, IssuedAt: iat.Time}, nil
 }

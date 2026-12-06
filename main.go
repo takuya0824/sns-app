@@ -17,21 +17,19 @@ func init() {
 	godotenv.Load()
 }
 
-// CORSミドルウェア
-func enableCORS(next http.Handler) http.Handler {
+// 全リクエストに共通のセキュリティの処理
+// フロントは同じオリジンから（開発中は Vite のプロキシ経由で）呼ぶので、CORS は許可しない
+func secure(allowedOrigin string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// CORSヘッダーを設定（必要に応じて制限することも可能）
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		// ブラウザに Content-Type を推測させない（JSON やエラーの text/plain を HTML として扱わせない）
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 
-		// OPTIONSメソッドへの即時レスポンス（Preflightリクエスト対応）
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusOK)
+		// CSRF 対策: GET・HEAD 以外は、許可したオリジンのページからのリクエストだけを受け付ける
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get("Origin") != allowedOrigin {
+			http.Error(w, "許可されていないオリジンです", http.StatusForbidden)
 			return
 		}
 
-		// 通常処理
 		next.ServeHTTP(w, r)
 	})
 }
@@ -39,12 +37,16 @@ func enableCORS(next http.Handler) http.Handler {
 func main() {
 
 	// 環境変数からデータを取得
-	apiport := os.Getenv("API_PORT")     // APIサーバのポート
-	username := os.Getenv("DB_USERNAME") // DBのユーザ名
-	password := os.Getenv("DB_PASSWORD") // DBのパスワード
-	host := os.Getenv("DB_HOST")         // DBのホスト
-	port := os.Getenv("DB_PORT")         // DBのポート
-	dbname := os.Getenv("DB_NAME")       // DB名
+	apiport := os.Getenv("API_PORT")             // APIサーバのポート
+	username := os.Getenv("DB_USERNAME")         // DBのユーザ名
+	password := os.Getenv("DB_PASSWORD")         // DBのパスワード
+	host := os.Getenv("DB_HOST")                 // DBのホスト
+	port := os.Getenv("DB_PORT")                 // DBのポート
+	dbname := os.Getenv("DB_NAME")               // DB名
+	allowedOrigin := os.Getenv("ALLOWED_ORIGIN") // フロントのオリジン（CSRF 対策）
+	if allowedOrigin == "" {
+		log.Fatal("ALLOWED_ORIGIN が設定されていません")
+	}
 
 	// データベースの接続を初期化
 	err := repository.InitDB(username, password, host, port, dbname)
@@ -63,15 +65,13 @@ func main() {
 	r.HandleFunc("/signup", handler.SignupHandler).Methods("POST")
 	r.HandleFunc("/confirmcode", handler.ConfirmSignupHandler).Methods("POST")
 	r.HandleFunc("/login", handler.LoginHandler).Methods("POST")
+	r.HandleFunc("/logout", handler.LogoutHandler).Methods("POST")
 	r.HandleFunc("/me", handler.GetMeHandler).Methods("GET")
 	r.HandleFunc("/me", handler.UpdateMeHandler).Methods("PUT")
 
-	// CORSミドルウェアを適用
-	corsRouter := enableCORS(r)
-
 	// APIサーバを起動
 	log.Println("APIサーバを起動しました。ポート: " + apiport)
-	if err := http.ListenAndServe(":"+apiport, corsRouter); err != nil {
+	if err := http.ListenAndServe(":"+apiport, secure(allowedOrigin, r)); err != nil {
 		log.Fatal(err)
 	}
 }

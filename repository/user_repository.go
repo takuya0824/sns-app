@@ -14,10 +14,10 @@ var ErrNotFound = errors.New("not found")
 
 // Cognito のユーザー ID からユーザーを探す
 func FindUserBySub(sub string) (*model.User, error) {
-	query := "SELECT id, cognito_sub, email, display_name FROM users WHERE cognito_sub = ?"
+	query := "SELECT id, cognito_sub, email, display_name, signed_out_at FROM users WHERE cognito_sub = ?"
 
 	var u model.User
-	err := db.QueryRow(query, sub).Scan(&u.ID, &u.CognitoSub, &u.Email, &u.DisplayName)
+	err := db.QueryRow(query, sub).Scan(&u.ID, &u.CognitoSub, &u.Email, &u.DisplayName, &u.SignedOutAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -46,6 +46,17 @@ func UpdateDisplayName(userID int, displayName string) error {
 	if _, err := db.Exec(query, displayName, userID); err != nil {
 		log.Printf("表示名の変更に失敗しました: %v", err)
 		return fmt.Errorf("表示名の変更に失敗しました: %w", err)
+	}
+	return nil
+}
+
+// ログアウトした日時を記録する（これ以前に発行されたトークンは currentUser が拒否する）
+func RecordSignOut(sub string) error {
+	query := "UPDATE users SET signed_out_at = NOW() WHERE cognito_sub = ?"
+
+	if _, err := db.Exec(query, sub); err != nil {
+		log.Printf("ログアウト日時の記録に失敗しました: %v", err)
+		return fmt.Errorf("ログアウト日時の記録に失敗しました: %w", err)
 	}
 	return nil
 }

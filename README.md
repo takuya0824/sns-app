@@ -4,8 +4,8 @@
 
 ## 主な機能
 
-- メールアドレス・パスワード・表示名でのユーザー登録（確認コードをメールで送る）とログイン
-- 投稿の一覧・詳細・作成・更新・削除（Bearer トークンでの認証が必要）。投稿者はトークンから決まり、編集・削除は投稿者本人だけができる
+- メールアドレス・パスワード・表示名でのユーザー登録（確認コードをメールで送る）、ログイン・ログアウト
+- 投稿の一覧・詳細・作成・更新・削除（ログインが必要）。投稿者はトークンから決まり、編集・削除は投稿者本人だけができる
 - 表示名の確認・変更
 
 ## 技術スタック
@@ -26,14 +26,14 @@
 
 ```
 sns-app/
-├── main.go                  # 起動・ルーティング・CORS
+├── main.go                  # 起動・ルーティング・CSRF 対策（Origin の確認）
 ├── handler/
-│   ├── auth_handler.go      # /signup・/confirmcode・/login
-│   ├── current_user.go      # トークンの検証と、リクエストしたユーザーの取得・登録
+│   ├── auth_handler.go      # /signup・/confirmcode・/login・/logout
+│   ├── current_user.go      # トークンの検証（ログアウト済みの拒否を含む）と、リクエストしたユーザーの取得・登録
 │   ├── me_handler.go        # /me（表示名の確認・変更）
 │   └── post_handler.go      # /posts の CRUD（編集・削除は投稿者本人だけ）
 ├── util/
-│   └── auth.go              # Cognito の呼び出しと JWT の検証
+│   └── auth.go              # Cognito の呼び出しと、Cookie の JWT の検証
 ├── repository/
 │   ├── database.go          # MySQL への接続
 │   ├── user_repository.go   # users テーブルへの SQL
@@ -104,6 +104,7 @@ terraform output -raw jwks_url       # → JWKS_URL
 | `COGNITO_CLIENT_ID` | Cognito のアプリクライアント ID | `terraform output -raw client_id` の値 |
 | `COGNITO_CLIENT_SECRET` | Cognito のアプリクライアントのシークレット | `terraform output -raw client_secret` の値 |
 | `JWKS_URL` | トークンの検証に使う Cognito の公開鍵の URL | `https://cognito-idp.ap-northeast-1.amazonaws.com/<user-pool-id>/.well-known/jwks.json` |
+| `ALLOWED_ORIGIN` | フロントのオリジン。`GET`・`HEAD` 以外のリクエストは、`Origin` ヘッダーがこの値と一致しないと 403 になる。未設定だと API は起動しない | `http://localhost:5174` |
 
 ### 3. ローカルで起動する
 
@@ -128,29 +129,30 @@ go run .                      # API を起動
 ```bash
 set -a; . ./.env; set +a
 docker exec -i -e MYSQL_PWD="$DB_PASSWORD" sns-app-db \
-  mysql -uroot "$DB_NAME" --default-character-set=utf8mb4 < db/migrations/001_add_users.sql
+  mysql -uroot "$DB_NAME" --default-character-set=utf8mb4 < db/migrations/<ファイル名>
 ```
 
 | ファイル | 内容 |
 |---|---|
 | `001_add_users.sql` | `users` テーブルを追加し、`posts.user_id` に外部キーを付ける。**既存の投稿はすべて削除する** |
+| `002_add_signed_out_at.sql` | `users` にログアウトした日時の列 `signed_out_at` を足す |
 
 ### 動作確認
 
 ```bash
 curl -i http://localhost:8080/posts
-# → HTTP/1.1 401 Unauthorized（トークンなし）
+# → HTTP/1.1 401 Unauthorized（Cookie なし）
 ```
 
-ログインして受け取った `access_token` を付けると、投稿の一覧が返る。
+ログインすると、アクセストークンが Cookie に入る。curl では `-c`・`-b` で Cookie を保存・送信し、`GET`・`HEAD` 以外には `Origin` を付ける。
 
 ```bash
-curl -s -X POST http://localhost:8080/login \
-  -H 'Content-Type: application/json' \
+curl -s -c cookies.txt -X POST http://localhost:8080/login \
+  -H 'Origin: http://localhost:5174' -H 'Content-Type: application/json' \
   -d '{"email":"<メールアドレス>","password":"<パスワード>"}'
-# → {"access_token":"...","id_token":"...","refresh_token":"..."}
+# → {"expires_at":"2026-12-06T07:00:00Z"}
 
-curl -s http://localhost:8080/posts -H 'Authorization: Bearer <access_token>'
+curl -s -b cookies.txt http://localhost:8080/posts
 ```
 
 ## API
@@ -159,7 +161,8 @@ curl -s http://localhost:8080/posts -H 'Authorization: Bearer <access_token>'
 |---|---|---|---|
 | `POST` | `/signup` | 不要 | ユーザー登録（`email`・`password`・`name`）。`name` は表示名（1〜30 文字）。確認コードがメールで届く |
 | `POST` | `/confirmcode` | 不要 | 確認コードの入力（`email`・`confirmation_code`） |
-| `POST` | `/login` | 不要 | ログイン（`email`・`password`）。`access_token`・`id_token`・`refresh_token` を返す |
+| `POST` | `/login` | 不要 | ログイン（`email`・`password`）。アクセストークンを Cookie に入れ、本文では有効期限 `expires_at` を返す |
+| `POST` | `/logout` | 不要 | ログアウト。Cognito のセッションを取り消し、Cookie を消す。`204 No Content` |
 | `GET` | `/me` | 必要 | ログインしているユーザー（`id`・`email`・`display_name`） |
 | `PUT` | `/me` | 必要 | 表示名の変更（`display_name`、1〜30 文字） |
 | `GET` | `/posts` | 必要 | 投稿の一覧（新しい順）。各投稿に投稿者の表示名 `author_name` と、自分の投稿かどうか `is_mine` が付く |
@@ -168,4 +171,11 @@ curl -s http://localhost:8080/posts -H 'Authorization: Bearer <access_token>'
 | `PUT` | `/posts/{id}` | 必要 | 投稿の更新（`content`）。投稿者本人でなければ 403 |
 | `DELETE` | `/posts/{id}` | 必要 | 投稿の削除。投稿者本人でなければ 403 |
 
-認証が必要な API には `Authorization: Bearer <access_token>`（`/login` で受け取ったアクセストークン）を付ける。ID トークンやほかのアプリのトークンは 401 になる。
+### 認証の仕組み
+
+- **Cookie**: `/login` が、アクセストークンを `sns_app_access_token` に入れる。属性は `HttpOnly; Secure; SameSite=Strict; Path=/` で、`Max-Age` はトークンの有効期限（秒）。JavaScript からは読めない。`/logout` は同じ名前・属性で `Max-Age=0` を返して消す。`localhost` の Cookie はポートで分かれないので、ほかのプロジェクトとぶつからない名前にしている
+- **`expires_at`**: アクセストークンの有効期限。RFC 3339 の UTC（例: `2026-12-06T07:00:00Z`）。JavaScript では `new Date(expires_at)` で読める
+- **ログアウト**: トークンがない・期限切れなどで Cognito の `GlobalSignOut` が失敗しても、Cookie を消して `204` を返す。トークンが有効なら `users.signed_out_at` にログアウトした日時を記録する（DB への記録に失敗したときだけ `500`）
+- **401（認証エラー）**: Cookie がない、トークンの署名・有効期限・発行元・種類（アクセストークン）・クライアント ID のどれかが合わない、またはトークンの発行日時（`iat`）が `signed_out_at` 以前（同じ秒を含む）。`GlobalSignOut` はそのユーザーのすべてのセッションを取り消すので、ほかの端末のトークンも 401 になる
+- **403（Origin の不一致）**: `GET`・`HEAD` 以外のリクエストで、`Origin` ヘッダーが `ALLOWED_ORIGIN` と一致しない（`Origin` がない場合を含む）。`/signup`・`/confirmcode`・`/login`・`/logout` も対象。認証の確認より先に行う
+- **CORS**: 許可しない。フロントは同じオリジンから（開発中は Vite のプロキシ経由で）呼ぶ
