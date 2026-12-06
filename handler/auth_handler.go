@@ -38,7 +38,7 @@ func SignupHandler(w http.ResponseWriter, r *http.Request) {
 	clientSecret := os.Getenv("COGNITO_CLIENT_SECRET")
 
 	// サインアップ処理を実行
-	result, err := auth.Signup(clientID, clientSecret, req.Email, req.Password, displayName)
+	_, err := auth.Signup(clientID, clientSecret, req.Email, req.Password, displayName)
 	if err != nil {
 		log.Println("Signupエラー:", err)
 		http.Error(w, "サインアップに失敗しました", http.StatusInternalServerError)
@@ -46,12 +46,8 @@ func SignupHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// ユーザー作成に成功した場合は201 Createdを返す
-	w.WriteHeader(http.StatusCreated)
-
-	// 成功メッセージを返す
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, http.StatusCreated, map[string]string{
 		"message": "ユーザー登録が完了しました",
-		"userSub": *result.UserSub, // Cognitoが返すユーザーIDを含める（任意）
 	})
 }
 
@@ -81,11 +77,9 @@ func ConfirmSignupHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 成功時のレスポンスをJSON形式で返す
-	response := map[string]string{
+	writeJSON(w, http.StatusOK, map[string]string{
 		"message": "サインアップの確認が完了しました",
-	}
-	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(response)
+	})
 }
 
 // Loginハンドラ関数
@@ -109,12 +103,11 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response := map[string]string{
+	// トークンを含むので、ブラウザやプロキシにキャッシュさせない（RFC 6749 5.1）
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]string{
 		"id_token":      aws.StringValue(authResult.IdToken),
 		"access_token":  aws.StringValue(authResult.AccessToken),
 		"refresh_token": aws.StringValue(authResult.RefreshToken),
-	}
-
-	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(response)
+	})
 }

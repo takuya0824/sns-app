@@ -24,6 +24,8 @@ func enableCORS(next http.Handler) http.Handler {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		// ブラウザに Content-Type を推測させない（JSON やエラーの text/plain を HTML として扱わせない）
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 
 		// OPTIONSメソッドへの即時レスポンス（Preflightリクエスト対応）
 		if r.Method == http.MethodOptions {
