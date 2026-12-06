@@ -28,6 +28,12 @@ func currentUser(w http.ResponseWriter, r *http.Request) *model.User {
 
 	user, err := repository.FindUserBySub(tokenUser.Sub)
 	if err == nil {
+		// ログアウトより前に発行されたトークンは使えない
+		// （iat も signed_out_at も秒単位なので、同じ秒に発行されたものも拒否する）
+		if user.SignedOutAt != nil && !tokenUser.IssuedAt.After(*user.SignedOutAt) {
+			http.Error(w, "認証エラー", http.StatusUnauthorized)
+			return nil
+		}
 		return user
 	}
 	if !errors.Is(err, repository.ErrNotFound) {
