@@ -6,7 +6,10 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"time"
+
 	"sns-app/model"
+	"sns-app/repository"
 	auth "sns-app/util"
 
 	"github.com/aws/aws-sdk-go/aws"
@@ -103,11 +106,46 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// トークンを含むので、ブラウザやプロキシにキャッシュさせない（RFC 6749 5.1）
+	// アクセストークンは JavaScript から読めない Cookie に入れ、本文では有効期限だけを返す
+	expiresIn := aws.Int64Value(authResult.ExpiresIn)
+	setTokenCookie(w, aws.StringValue(authResult.AccessToken), int(expiresIn))
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]string{
-		"id_token":      aws.StringValue(authResult.IdToken),
-		"access_token":  aws.StringValue(authResult.AccessToken),
-		"refresh_token": aws.StringValue(authResult.RefreshToken),
+		"expires_at": time.Now().Add(time.Duration(expiresIn) * time.Second).UTC().Format(time.RFC3339),
+	})
+}
+
+// POST /logout — Cognito のセッションを取り消し、Cookie を消す
+// トークンがない・期限切れなどでも、Cookie は消して成功を返す
+func LogoutHandler(w http.ResponseWriter, r *http.Request) {
+	setTokenCookie(w, "", -1)
+
+	tokenUser, err := auth.Authenticate(r)
+	if err != nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	if err := auth.GlobalSignOut(tokenUser.AccessToken); err != nil {
+		log.Printf("Cognito のログアウトに失敗しました: %v", err)
+	}
+	// Cognito で取り消しても、手元の検証（署名・有効期限）は通ってしまうので、ログアウトした日時を記録して拒否する
+	if err := repository.RecordSignOut(tokenUser.Sub); err != nil {
+		http.Error(w, "ログアウトに失敗しました", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// アクセストークンの Cookie を書く。maxAge が負なら Cookie を消す（Max-Age=0）
+func setTokenCookie(w http.ResponseWriter, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     auth.AccessTokenCookie,
+		Value:    value,
+		Path:     "/",
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteStrictMode,
 	})
 }
