@@ -1,26 +1,27 @@
 package handler
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 
 	"sns-app/model"
 	"sns-app/repository"
+
+	"github.com/gin-gonic/gin"
 )
 
 // GET /me — ログインしているユーザーの情報
-func GetMeHandler(w http.ResponseWriter, r *http.Request) {
-	user := currentUser(w, r)
+func GetMeHandler(c *gin.Context) {
+	user := currentUser(c)
 	if user == nil {
 		return
 	}
-	writeJSON(w, http.StatusOK, user)
+	c.JSON(http.StatusOK, user)
 }
 
 // PUT /me — 表示名の変更
-func UpdateMeHandler(w http.ResponseWriter, r *http.Request) {
-	user := currentUser(w, r)
+func UpdateMeHandler(c *gin.Context) {
+	user := currentUser(c)
 	if user == nil {
 		return
 	}
@@ -28,22 +29,22 @@ func UpdateMeHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		DisplayName string `json:"display_name"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "リクエストの形式が不正です", http.StatusBadRequest)
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.String(http.StatusBadRequest, "リクエストの形式が不正です")
 		return
 	}
 
 	displayName, ok := model.NormalizeDisplayName(req.DisplayName)
 	if !ok {
-		http.Error(w, fmt.Sprintf("表示名は1〜%d文字で入力してください", model.MaxDisplayNameLength), http.StatusBadRequest)
+		c.String(http.StatusBadRequest, fmt.Sprintf("表示名は1〜%d文字で入力してください", model.MaxDisplayNameLength))
 		return
 	}
 
 	if err := repository.UpdateDisplayName(user.ID, displayName); err != nil {
-		http.Error(w, "表示名の変更に失敗しました", http.StatusInternalServerError)
+		c.String(http.StatusInternalServerError, "表示名の変更に失敗しました")
 		return
 	}
 
 	user.DisplayName = displayName
-	writeJSON(w, http.StatusOK, user)
+	c.JSON(http.StatusOK, user)
 }

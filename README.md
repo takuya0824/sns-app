@@ -12,7 +12,7 @@
 
 | レイヤー | 技術 | バージョン |
 |---|---|---|
-| バックエンド | Go / gorilla/mux | Go 1.25 / mux 1.8 |
+| バックエンド | Go / Gin | Go 1.25 / Gin 1.12 |
 | データベース | MySQL（ローカルは Docker Compose） | 8.4 |
 | 認証 | Amazon Cognito（aws-sdk-go）、JWT の検証（golang-jwt / keyfunc） | aws-sdk-go v1.55 / jwt v5 / keyfunc v2 |
 | IaC | Terraform（AWS プロバイダー） | Terraform 1.6 以上 / AWS プロバイダー 6.x |
