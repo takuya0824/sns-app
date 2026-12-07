@@ -55,9 +55,9 @@ resource "aws_cognito_user_pool_client" "api" {
   # サーバー（Go）から呼ぶのでシークレットあり
   generate_secret = true
 
+  # API はトークンを更新しない（期限が来たらログインし直す）ので、ALLOW_REFRESH_TOKEN_AUTH は許可しない
   explicit_auth_flows = [
     "ALLOW_USER_PASSWORD_AUTH",
-    "ALLOW_REFRESH_TOKEN_AUTH",
   ]
 
   # 存在しないユーザーかどうかをエラーで判別できないようにする
