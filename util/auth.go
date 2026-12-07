@@ -7,15 +7,14 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"os"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/MicahParks/keyfunc/v2"
 	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/aws/session"
 	"github.com/aws/aws-sdk-go/service/cognitoidentityprovider"
+	"github.com/aws/aws-sdk-go/service/cognitoidentityprovider/cognitoidentityprovideriface"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -28,109 +27,99 @@ const AccessTokenCookie = "sns_app_access_token"
 // トークンがない・不正・期限切れのときに返すエラー
 var ErrUnauthorized = errors.New("unauthorized")
 
-// SECRET_HASH を計算する関数
-func calculateSecretHash(clientSecret, username, clientID string) string {
-	mac := hmac.New(sha256.New, []byte(clientSecret))
-	mac.Write([]byte(username + clientID))
-	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
+// Cognito の呼び出しと、アクセストークンの検証
+type Client struct {
+	cognito      cognitoidentityprovideriface.CognitoIdentityProviderAPI
+	clientID     string
+	clientSecret string
+	jwks         *keyfunc.JWKS // トークンの検証に使う公開鍵。keyfunc が裏で更新する
+	issuer       string        // JWKS の URL から /.well-known/jwks.json を除いたもの
 }
 
-func newCognitoClient() *cognitoidentityprovider.CognitoIdentityProvider {
-	sess := session.Must(session.NewSession(&aws.Config{
-		Region: aws.String(region),
-	}))
-	return cognitoidentityprovider.New(sess)
-}
-
-// Cognitoに新規ユーザーを登録する関数
-// 表示名は Cognito の標準属性 name に入れておき、初めて API を使うときに users テーブルへ写す
-func Signup(
-	clientID string,
-	clientSecret string,
-	email string,
-	password string,
-	displayName string,
-) (*cognitoidentityprovider.SignUpOutput, error) {
-	svc := newCognitoClient()
-
-	// クライアントシークレットを用いてSecretHashを計算
-	secretHash := calculateSecretHash(clientSecret, email, clientID)
-
-	// サインアップ用のリクエストを作成
-	input := &cognitoidentityprovider.SignUpInput{
-		ClientId:   aws.String(clientID),
-		Username:   aws.String(email),
-		Password:   aws.String(password),
-		SecretHash: aws.String(secretHash),
-		UserAttributes: []*cognitoidentityprovider.AttributeType{
-			{
-				Name:  aws.String("email"),
-				Value: aws.String(email),
-			},
-			{
-				Name:  aws.String("name"),
-				Value: aws.String(displayName),
-			},
+// Cognito のアプリクライアントと JWKS の URL から Client を作る。JWKS はここで取得する
+func New(clientID, clientSecret, jwksURL string) (*Client, error) {
+	if clientID == "" || jwksURL == "" {
+		return nil, errors.New("COGNITO_CLIENT_ID または JWKS_URL が設定されていません")
+	}
+	jwks, err := keyfunc.Get(jwksURL, keyfunc.Options{
+		RefreshInterval:   time.Hour,
+		RefreshUnknownKID: true,
+		RefreshErrorHandler: func(err error) {
+			log.Printf("JWKS の更新に失敗しました: %v", err)
 		},
-	}
-
-	// Cognitoにサインアップリクエストを送信
-	return svc.SignUp(input)
-}
-
-// メールに送信された確認コードを使って、Cognitoでユーザーを有効化する関数
-func ConfirmCode(
-	clientID string,
-	clientSecret string,
-	email string,
-	confirmationCode string,
-) (*cognitoidentityprovider.ConfirmSignUpOutput, error) {
-	svc := newCognitoClient()
-
-	// シークレットハッシュを計算
-	secretHash := calculateSecretHash(clientSecret, email, clientID)
-
-	// 確認コードとユーザー情報を設定
-	input := &cognitoidentityprovider.ConfirmSignUpInput{
-		ClientId:         aws.String(clientID),
-		Username:         aws.String(email),
-		ConfirmationCode: aws.String(confirmationCode),
-		SecretHash:       aws.String(secretHash),
-	}
-
-	// サインアップ確認を実行
-	return svc.ConfirmSignUp(input)
-}
-
-func Login(clientID string, clientSecret string, email string, password string) (*cognitoidentityprovider.AuthenticationResultType, error) {
-	svc := newCognitoClient()
-
-	secretHash := calculateSecretHash(clientSecret, email, clientID)
-
-	input := &cognitoidentityprovider.InitiateAuthInput{
-		AuthFlow: aws.String("USER_PASSWORD_AUTH"),
-		ClientId: aws.String(clientID),
-		AuthParameters: map[string]*string{
-			"USERNAME":    aws.String(email),
-			"PASSWORD":    aws.String(password),
-			"SECRET_HASH": aws.String(secretHash),
-		},
-	}
-
-	resp, err := svc.InitiateAuth(input)
+	})
 	if err != nil {
 		return nil, err
 	}
+	sess := session.Must(session.NewSession(&aws.Config{Region: aws.String(region)}))
+	return &Client{
+		cognito:      cognitoidentityprovider.New(sess),
+		clientID:     clientID,
+		clientSecret: clientSecret,
+		jwks:         jwks,
+		issuer:       strings.TrimSuffix(jwksURL, "/.well-known/jwks.json"),
+	}, nil
+}
 
-	return resp.AuthenticationResult, nil
+// SECRET_HASH（クライアントシークレットありのアプリクライアントで必要）
+func (c *Client) secretHash(username string) string {
+	mac := hmac.New(sha256.New, []byte(c.clientSecret))
+	mac.Write([]byte(username + c.clientID))
+	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// Cognitoに新規ユーザーを登録する
+// 表示名は Cognito の標準属性 name に入れておき、初めて API を使うときに users テーブルへ写す
+func (c *Client) Signup(email, password, displayName string) error {
+	_, err := c.cognito.SignUp(&cognitoidentityprovider.SignUpInput{
+		ClientId:   aws.String(c.clientID),
+		Username:   aws.String(email),
+		Password:   aws.String(password),
+		SecretHash: aws.String(c.secretHash(email)),
+		UserAttributes: []*cognitoidentityprovider.AttributeType{
+			{Name: aws.String("email"), Value: aws.String(email)},
+			{Name: aws.String("name"), Value: aws.String(displayName)},
+		},
+	})
+	return err
+}
+
+// メールに送信された確認コードを使って、Cognitoでユーザーを有効化する
+func (c *Client) ConfirmCode(email, confirmationCode string) error {
+	_, err := c.cognito.ConfirmSignUp(&cognitoidentityprovider.ConfirmSignUpInput{
+		ClientId:         aws.String(c.clientID),
+		Username:         aws.String(email),
+		ConfirmationCode: aws.String(confirmationCode),
+		SecretHash:       aws.String(c.secretHash(email)),
+	})
+	return err
+}
+
+// メールアドレスとパスワードでログインし、アクセストークンとその有効期間（秒）を返す
+func (c *Client) Login(email, password string) (accessToken string, expiresIn int64, err error) {
+	resp, err := c.cognito.InitiateAuth(&cognitoidentityprovider.InitiateAuthInput{
+		AuthFlow: aws.String("USER_PASSWORD_AUTH"),
+		ClientId: aws.String(c.clientID),
+		AuthParameters: map[string]*string{
+			"USERNAME":    aws.String(email),
+			"PASSWORD":    aws.String(password),
+			"SECRET_HASH": aws.String(c.secretHash(email)),
+		},
+	})
+	if err != nil {
+		return "", 0, err
+	}
+	// MFA などの追加の確認（チャレンジ）を求められた場合はトークンが返らない
+	if resp.AuthenticationResult == nil || aws.StringValue(resp.AuthenticationResult.AccessToken) == "" {
+		return "", 0, errors.New("アクセストークンが返されませんでした")
+	}
+	return aws.StringValue(resp.AuthenticationResult.AccessToken), aws.Int64Value(resp.AuthenticationResult.ExpiresIn), nil
 }
 
 // アクセストークンを使って、Cognito からそのユーザーのメールアドレスと表示名（name 属性）を取得する
 // アクセストークンに aws.cognito.signin.user.admin のスコープがあるので呼べる
-func GetUserProfile(accessToken string) (email string, name string, err error) {
-	svc := newCognitoClient()
-
-	out, err := svc.GetUser(&cognitoidentityprovider.GetUserInput{
+func (c *Client) GetUserProfile(accessToken string) (email string, name string, err error) {
+	out, err := c.cognito.GetUser(&cognitoidentityprovider.GetUserInput{
 		AccessToken: aws.String(accessToken),
 	})
 	if err != nil {
@@ -149,38 +138,11 @@ func GetUserProfile(accessToken string) (email string, name string, err error) {
 }
 
 // アクセストークンで、そのユーザーのすべてのセッション（トークン）を Cognito 側で取り消す
-func GlobalSignOut(accessToken string) error {
-	_, err := newCognitoClient().GlobalSignOut(&cognitoidentityprovider.GlobalSignOutInput{
+func (c *Client) GlobalSignOut(accessToken string) error {
+	_, err := c.cognito.GlobalSignOut(&cognitoidentityprovider.GlobalSignOutInput{
 		AccessToken: aws.String(accessToken),
 	})
 	return err
-}
-
-// JWKS（トークンの検証に使う公開鍵）は最初の 1 回だけ取得し、あとは keyfunc が裏で更新する
-var (
-	jwksMu sync.Mutex
-	jwks   *keyfunc.JWKS
-)
-
-func getJWKS(jwksURL string) (*keyfunc.JWKS, error) {
-	jwksMu.Lock()
-	defer jwksMu.Unlock()
-
-	if jwks != nil {
-		return jwks, nil
-	}
-	k, err := keyfunc.Get(jwksURL, keyfunc.Options{
-		RefreshInterval:   time.Hour,
-		RefreshUnknownKID: true,
-		RefreshErrorHandler: func(err error) {
-			log.Printf("JWKS の更新に失敗しました: %v", err)
-		},
-	})
-	if err != nil {
-		return nil, err
-	}
-	jwks = k
-	return jwks, nil
 }
 
 // 認証したユーザー
@@ -190,32 +152,18 @@ type TokenUser struct {
 	IssuedAt    time.Time // トークンの発行日時（iat）。ログアウトより前のトークンを拒否するのに使う
 }
 
-// Cookie のアクセストークンを検証する
+// Cookie のアクセストークンを検証する。不正なトークンは ErrUnauthorized
 // 署名・有効期限に加えて、発行元（ユーザープール）・クライアント ID・トークンの種類（アクセストークン）を確かめる
-func Authenticate(r *http.Request) (*TokenUser, error) {
+func (c *Client) Authenticate(r *http.Request) (*TokenUser, error) {
 	cookie, err := r.Cookie(AccessTokenCookie)
 	if err != nil || cookie.Value == "" {
 		return nil, ErrUnauthorized
 	}
 	accessToken := cookie.Value
 
-	jwksURL := os.Getenv("JWKS_URL")
-	clientID := os.Getenv("COGNITO_CLIENT_ID")
-	if jwksURL == "" || clientID == "" {
-		return nil, errors.New("JWKS_URL または COGNITO_CLIENT_ID が設定されていません")
-	}
-
-	keys, err := getJWKS(jwksURL)
-	if err != nil {
-		return nil, err
-	}
-
-	// JWKS の URL から /.well-known/jwks.json を除いたものが発行元（iss）
-	issuer := strings.TrimSuffix(jwksURL, "/.well-known/jwks.json")
-
-	token, err := jwt.Parse(accessToken, keys.Keyfunc,
+	token, err := jwt.Parse(accessToken, c.jwks.Keyfunc,
 		jwt.WithValidMethods([]string{"RS256"}),
-		jwt.WithIssuer(issuer),
+		jwt.WithIssuer(c.issuer),
 		jwt.WithExpirationRequired(),
 	)
 	if err != nil || !token.Valid {
@@ -227,7 +175,7 @@ func Authenticate(r *http.Request) (*TokenUser, error) {
 	if !ok {
 		return nil, ErrUnauthorized
 	}
-	if claims["token_use"] != "access" || claims["client_id"] != clientID {
+	if claims["token_use"] != "access" || claims["client_id"] != c.clientID {
 		log.Printf("JWT検証エラー: token_use=%v client_id が一致しない", claims["token_use"])
 		return nil, ErrUnauthorized
 	}

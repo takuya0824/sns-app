@@ -42,8 +42,8 @@ func postID(c *gin.Context) (int, bool) {
 }
 
 // 投稿者本人かを確かめる。投稿がなければ 404、本人でなければ 403 を書いて false を返す
-func authorizeOwner(c *gin.Context, postID int, user *model.User) bool {
-	ownerID, err := repository.FindPostOwner(postID)
+func (h *Handler) authorizeOwner(c *gin.Context, postID int, user *model.User) bool {
+	ownerID, err := h.posts.FindPostOwner(postID)
 	if errors.Is(err, repository.ErrNotFound) {
 		c.String(http.StatusNotFound, "投稿が見つかりません")
 		return false
@@ -59,9 +59,9 @@ func authorizeOwner(c *gin.Context, postID int, user *model.User) bool {
 	return true
 }
 
-// Createハンドラ関数
-func CreateHandler(c *gin.Context) {
-	user := currentUser(c)
+// POST /posts — 投稿を作成する
+func (h *Handler) CreatePost(c *gin.Context) {
+	user := h.currentUser(c)
 	if user == nil {
 		return
 	}
@@ -72,7 +72,7 @@ func CreateHandler(c *gin.Context) {
 	}
 
 	// 投稿者はリクエストの本文ではなく、トークンから決める
-	id, err := repository.CreatePost(content, user.ID)
+	id, err := h.posts.CreatePost(content, user.ID)
 	if err != nil {
 		c.String(http.StatusInternalServerError, "投稿データの登録に失敗しました")
 		return
@@ -84,14 +84,14 @@ func CreateHandler(c *gin.Context) {
 	})
 }
 
-// Indexハンドラ関数
-func IndexHandler(c *gin.Context) {
-	user := currentUser(c)
+// GET /posts — 投稿の一覧（新しい順）
+func (h *Handler) IndexPosts(c *gin.Context) {
+	user := h.currentUser(c)
 	if user == nil {
 		return
 	}
 
-	posts, err := repository.SearchPostAll(user.ID)
+	posts, err := h.posts.SearchPostAll(user.ID)
 	if err != nil {
 		c.String(http.StatusInternalServerError, "投稿データの検索に失敗しました")
 		return
@@ -100,20 +100,20 @@ func IndexHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, posts)
 }
 
-// Showハンドラ関数
-func ShowHandler(c *gin.Context) {
+// GET /posts/:id — 投稿の詳細
+func (h *Handler) ShowPost(c *gin.Context) {
 	// 数字でない ID は、存在しないパスと同じく認証より先に 404 にする
 	id, ok := postID(c)
 	if !ok {
 		return
 	}
 
-	user := currentUser(c)
+	user := h.currentUser(c)
 	if user == nil {
 		return
 	}
 
-	post, err := repository.SearchPost(id, user.ID)
+	post, err := h.posts.SearchPost(id, user.ID)
 	if errors.Is(err, repository.ErrNotFound) {
 		c.String(http.StatusNotFound, "投稿が見つかりません")
 		return
@@ -126,15 +126,15 @@ func ShowHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, post)
 }
 
-// Updateハンドラ関数（投稿者本人だけ）
-func UpdateHandler(c *gin.Context) {
+// PUT /posts/:id — 投稿の更新（投稿者本人だけ）
+func (h *Handler) UpdatePost(c *gin.Context) {
 	// 数字でない ID は、存在しないパスと同じく認証より先に 404 にする
 	id, ok := postID(c)
 	if !ok {
 		return
 	}
 
-	user := currentUser(c)
+	user := h.currentUser(c)
 	if user == nil {
 		return
 	}
@@ -143,11 +143,11 @@ func UpdateHandler(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if !authorizeOwner(c, id, user) {
+	if !h.authorizeOwner(c, id, user) {
 		return
 	}
 
-	if err := repository.UpdatePost(id, content); err != nil {
+	if err := h.posts.UpdatePost(id, content); err != nil {
 		c.String(http.StatusInternalServerError, "更新処理に失敗しました")
 		return
 	}
@@ -157,24 +157,24 @@ func UpdateHandler(c *gin.Context) {
 	})
 }
 
-// Deleteハンドラ関数（投稿者本人だけ）
-func DeleteHandler(c *gin.Context) {
+// DELETE /posts/:id — 投稿の削除（投稿者本人だけ）
+func (h *Handler) DeletePost(c *gin.Context) {
 	// 数字でない ID は、存在しないパスと同じく認証より先に 404 にする
 	id, ok := postID(c)
 	if !ok {
 		return
 	}
 
-	user := currentUser(c)
+	user := h.currentUser(c)
 	if user == nil {
 		return
 	}
 
-	if !authorizeOwner(c, id, user) {
+	if !h.authorizeOwner(c, id, user) {
 		return
 	}
 
-	if err := repository.DeletePost(id); err != nil {
+	if err := h.posts.DeletePost(id); err != nil {
 		c.String(http.StatusInternalServerError, "削除処理に失敗しました")
 		return
 	}
