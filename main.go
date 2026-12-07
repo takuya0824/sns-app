@@ -8,7 +8,7 @@ import (
 	"sns-app/handler"
 	"sns-app/repository"
 
-	"github.com/gorilla/mux"
+	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 )
 
@@ -19,19 +19,18 @@ func init() {
 
 // 全リクエストに共通のセキュリティの処理
 // フロントは同じオリジンから（開発中は Vite のプロキシ経由で）呼ぶので、CORS は許可しない
-func secure(allowedOrigin string, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func secure(allowedOrigin string) gin.HandlerFunc {
+	return func(c *gin.Context) {
 		// ブラウザに Content-Type を推測させない（JSON やエラーの text/plain を HTML として扱わせない）
-		w.Header().Set("X-Content-Type-Options", "nosniff")
+		c.Header("X-Content-Type-Options", "nosniff")
 
 		// CSRF 対策: GET・HEAD 以外は、許可したオリジンのページからのリクエストだけを受け付ける
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get("Origin") != allowedOrigin {
-			http.Error(w, "許可されていないオリジンです", http.StatusForbidden)
-			return
+		method := c.Request.Method
+		if method != http.MethodGet && method != http.MethodHead && c.GetHeader("Origin") != allowedOrigin {
+			c.String(http.StatusForbidden, "許可されていないオリジンです")
+			c.Abort()
 		}
-
-		next.ServeHTTP(w, r)
-	})
+	}
 }
 
 func main() {
@@ -56,22 +55,26 @@ func main() {
 	defer repository.CloseDB() // プログラム終了時にデータベース接続を閉じる
 
 	// ルーティングの設定
-	r := mux.NewRouter()
-	r.HandleFunc("/posts", handler.CreateHandler).Methods("POST")
-	r.HandleFunc("/posts", handler.IndexHandler).Methods("GET")
-	r.HandleFunc("/posts/{id:[0-9]+}", handler.ShowHandler).Methods("GET")
-	r.HandleFunc("/posts/{id:[0-9]+}", handler.UpdateHandler).Methods("PUT")
-	r.HandleFunc("/posts/{id:[0-9]+}", handler.DeleteHandler).Methods("DELETE")
-	r.HandleFunc("/signup", handler.SignupHandler).Methods("POST")
-	r.HandleFunc("/confirmcode", handler.ConfirmSignupHandler).Methods("POST")
-	r.HandleFunc("/login", handler.LoginHandler).Methods("POST")
-	r.HandleFunc("/logout", handler.LogoutHandler).Methods("POST")
-	r.HandleFunc("/me", handler.GetMeHandler).Methods("GET")
-	r.HandleFunc("/me", handler.UpdateMeHandler).Methods("PUT")
+	r := gin.New()
+	// 末尾の / をリダイレクトしない（リダイレクトはミドルウェアを通らずに返るため）。メソッドが違うときは 405 にする
+	r.RedirectTrailingSlash = false
+	r.HandleMethodNotAllowed = true
+	r.Use(secure(allowedOrigin))
+	r.POST("/posts", handler.CreateHandler)
+	r.GET("/posts", handler.IndexHandler)
+	r.GET("/posts/:id", handler.ShowHandler)
+	r.PUT("/posts/:id", handler.UpdateHandler)
+	r.DELETE("/posts/:id", handler.DeleteHandler)
+	r.POST("/signup", handler.SignupHandler)
+	r.POST("/confirmcode", handler.ConfirmSignupHandler)
+	r.POST("/login", handler.LoginHandler)
+	r.POST("/logout", handler.LogoutHandler)
+	r.GET("/me", handler.GetMeHandler)
+	r.PUT("/me", handler.UpdateMeHandler)
 
 	// APIサーバを起動
 	log.Println("APIサーバを起動しました。ポート: " + apiport)
-	if err := http.ListenAndServe(":"+apiport, secure(allowedOrigin, r)); err != nil {
+	if err := r.Run(":" + apiport); err != nil {
 		log.Fatal(err)
 	}
 }

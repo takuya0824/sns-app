@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -10,7 +9,7 @@ import (
 	"sns-app/model"
 	"sns-app/repository"
 
-	"github.com/gorilla/mux"
+	"github.com/gin-gonic/gin"
 )
 
 // 投稿の作成・更新で受け取る本文
@@ -18,46 +17,56 @@ type postRequest struct {
 	Content string `json:"content"`
 }
 
-func decodeContent(w http.ResponseWriter, r *http.Request) (string, bool) {
+func decodeContent(c *gin.Context) (string, bool) {
 	var req postRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "リクエストの形式が不正です", http.StatusBadRequest)
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.String(http.StatusBadRequest, "リクエストの形式が不正です")
 		return "", false
 	}
 	content := strings.TrimSpace(req.Content)
 	if content == "" {
-		http.Error(w, "投稿の内容を入力してください", http.StatusBadRequest)
+		c.String(http.StatusBadRequest, "投稿の内容を入力してください")
 		return "", false
 	}
 	return content, true
 }
 
+// パスの投稿 ID を読む。数字でなければ 404 を書いて false を返す
+func postID(c *gin.Context) (int, bool) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		c.String(http.StatusNotFound, "投稿が見つかりません")
+		return 0, false
+	}
+	return id, true
+}
+
 // 投稿者本人かを確かめる。投稿がなければ 404、本人でなければ 403 を書いて false を返す
-func authorizeOwner(w http.ResponseWriter, postID int, user *model.User) bool {
+func authorizeOwner(c *gin.Context, postID int, user *model.User) bool {
 	ownerID, err := repository.FindPostOwner(postID)
 	if errors.Is(err, repository.ErrNotFound) {
-		http.Error(w, "投稿が見つかりません", http.StatusNotFound)
+		c.String(http.StatusNotFound, "投稿が見つかりません")
 		return false
 	}
 	if err != nil {
-		http.Error(w, "投稿の取得に失敗しました", http.StatusInternalServerError)
+		c.String(http.StatusInternalServerError, "投稿の取得に失敗しました")
 		return false
 	}
 	if ownerID != user.ID {
-		http.Error(w, "この投稿を変更する権限がありません", http.StatusForbidden)
+		c.String(http.StatusForbidden, "この投稿を変更する権限がありません")
 		return false
 	}
 	return true
 }
 
 // Createハンドラ関数
-func CreateHandler(w http.ResponseWriter, r *http.Request) {
-	user := currentUser(w, r)
+func CreateHandler(c *gin.Context) {
+	user := currentUser(c)
 	if user == nil {
 		return
 	}
 
-	content, ok := decodeContent(w, r)
+	content, ok := decodeContent(c)
 	if !ok {
 		return
 	}
@@ -65,100 +74,112 @@ func CreateHandler(w http.ResponseWriter, r *http.Request) {
 	// 投稿者はリクエストの本文ではなく、トークンから決める
 	id, err := repository.CreatePost(content, user.ID)
 	if err != nil {
-		http.Error(w, "投稿データの登録に失敗しました", http.StatusInternalServerError)
+		c.String(http.StatusInternalServerError, "投稿データの登録に失敗しました")
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, map[string]any{
+	c.JSON(http.StatusCreated, gin.H{
 		"message": "登録が成功しました",
 		"id":      id,
 	})
 }
 
 // Indexハンドラ関数
-func IndexHandler(w http.ResponseWriter, r *http.Request) {
-	user := currentUser(w, r)
+func IndexHandler(c *gin.Context) {
+	user := currentUser(c)
 	if user == nil {
 		return
 	}
 
 	posts, err := repository.SearchPostAll(user.ID)
 	if err != nil {
-		http.Error(w, "投稿データの検索に失敗しました", http.StatusInternalServerError)
+		c.String(http.StatusInternalServerError, "投稿データの検索に失敗しました")
 		return
 	}
 
-	writeJSON(w, http.StatusOK, posts)
+	c.JSON(http.StatusOK, posts)
 }
 
 // Showハンドラ関数
-func ShowHandler(w http.ResponseWriter, r *http.Request) {
-	user := currentUser(w, r)
-	if user == nil {
-		return
-	}
-
-	id, _ := strconv.Atoi(mux.Vars(r)["id"])
-
-	post, err := repository.SearchPost(id, user.ID)
-	if errors.Is(err, repository.ErrNotFound) {
-		http.Error(w, "投稿が見つかりません", http.StatusNotFound)
-		return
-	}
-	if err != nil {
-		http.Error(w, "投稿データの検索に失敗しました", http.StatusInternalServerError)
-		return
-	}
-
-	writeJSON(w, http.StatusOK, post)
-}
-
-// Updateハンドラ関数（投稿者本人だけ）
-func UpdateHandler(w http.ResponseWriter, r *http.Request) {
-	user := currentUser(w, r)
-	if user == nil {
-		return
-	}
-
-	id, _ := strconv.Atoi(mux.Vars(r)["id"])
-
-	content, ok := decodeContent(w, r)
+func ShowHandler(c *gin.Context) {
+	// 数字でない ID は、存在しないパスと同じく認証より先に 404 にする
+	id, ok := postID(c)
 	if !ok {
 		return
 	}
-	if !authorizeOwner(w, id, user) {
+
+	user := currentUser(c)
+	if user == nil {
+		return
+	}
+
+	post, err := repository.SearchPost(id, user.ID)
+	if errors.Is(err, repository.ErrNotFound) {
+		c.String(http.StatusNotFound, "投稿が見つかりません")
+		return
+	}
+	if err != nil {
+		c.String(http.StatusInternalServerError, "投稿データの検索に失敗しました")
+		return
+	}
+
+	c.JSON(http.StatusOK, post)
+}
+
+// Updateハンドラ関数（投稿者本人だけ）
+func UpdateHandler(c *gin.Context) {
+	// 数字でない ID は、存在しないパスと同じく認証より先に 404 にする
+	id, ok := postID(c)
+	if !ok {
+		return
+	}
+
+	user := currentUser(c)
+	if user == nil {
+		return
+	}
+
+	content, ok := decodeContent(c)
+	if !ok {
+		return
+	}
+	if !authorizeOwner(c, id, user) {
 		return
 	}
 
 	if err := repository.UpdatePost(id, content); err != nil {
-		http.Error(w, "更新処理に失敗しました", http.StatusInternalServerError)
+		c.String(http.StatusInternalServerError, "更新処理に失敗しました")
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	c.JSON(http.StatusOK, gin.H{
 		"message": "更新が成功しました",
 	})
 }
 
 // Deleteハンドラ関数（投稿者本人だけ）
-func DeleteHandler(w http.ResponseWriter, r *http.Request) {
-	user := currentUser(w, r)
+func DeleteHandler(c *gin.Context) {
+	// 数字でない ID は、存在しないパスと同じく認証より先に 404 にする
+	id, ok := postID(c)
+	if !ok {
+		return
+	}
+
+	user := currentUser(c)
 	if user == nil {
 		return
 	}
 
-	id, _ := strconv.Atoi(mux.Vars(r)["id"])
-
-	if !authorizeOwner(w, id, user) {
+	if !authorizeOwner(c, id, user) {
 		return
 	}
 
 	if err := repository.DeletePost(id); err != nil {
-		http.Error(w, "削除処理に失敗しました", http.StatusInternalServerError)
+		c.String(http.StatusInternalServerError, "削除処理に失敗しました")
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	c.JSON(http.StatusOK, gin.H{
 		"message": "削除が成功しました",
 	})
 }
