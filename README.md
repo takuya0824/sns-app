@@ -49,7 +49,7 @@ sns-app/
 │   ├── init/                # MySQL の初回起動時に実行する SQL（テーブル作成）
 │   └── migrations/          # すでに動いている DB を変えるための SQL
 ├── infra/                   # Cognito のユーザープールを作る Terraform
-├── .github/workflows/       # CI（PR ごとにテストを実行）
+├── .github/workflows/       # CI（コードを変えた PR でテストを実行）
 ├── compose.yaml             # ローカル開発用の MySQL
 ├── .env.example             # 環境変数サンプル
 └── docs/images/             # README の画像（アーキテクチャ構成図）
@@ -204,4 +204,4 @@ go test ./...                                   # DB を使わないテストだ
 
 ## CI
 
-`.github/workflows/test.yml` が、`develop`・`main` への PR ごとに、MySQL を立てて `gofmt` の確認・`go vet`・`go test -race ./...` を実行する。CI では `repository` のテストをスキップせず、DB の設定がなければ失敗する。デプロイは行わない。
+`.github/workflows/test.yml` が、`develop`・`main` への PR のうち、Go のコード・`go.mod`・`go.sum`・`db/init/`・このワークフローを変えたものについて、MySQL を立てて `gofmt` の確認・`go vet`・`go test -race ./...` を実行する。CI では `repository` のテストをスキップせず、DB の設定がなければ失敗する。デプロイは行わない。
