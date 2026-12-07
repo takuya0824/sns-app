@@ -26,18 +26,22 @@
 
 ```
 sns-app/
-├── main.go                  # 起動・ルーティング・CSRF 対策（Origin の確認）
+├── main.go                  # 起動（DB・Cognito・ハンドラーを組み立てる）
 ├── handler/
+│   ├── handler.go           # ルーティング・CSRF 対策（Origin の確認）・DB と Cognito のインターフェース
 │   ├── auth_handler.go      # /signup・/confirmcode・/login・/logout
 │   ├── current_user.go      # トークンの検証（ログアウト済みの拒否を含む）と、リクエストしたユーザーの取得・登録
 │   ├── me_handler.go        # /me（表示名の確認・変更）
-│   └── post_handler.go      # /posts の CRUD（編集・削除は投稿者本人だけ）
+│   ├── post_handler.go      # /posts の CRUD（編集・削除は投稿者本人だけ）
+│   └── *_test.go            # ハンドラーのテスト（DB と Cognito は偽物）
 ├── util/
-│   └── auth.go              # Cognito の呼び出しと、Cookie の JWT の検証
+│   ├── auth.go              # Cognito の呼び出しと、Cookie の JWT の検証
+│   └── auth_test.go         # テスト（テスト用の鍵・JWKS サーバー、偽の Cognito）
 ├── repository/
 │   ├── database.go          # MySQL への接続
 │   ├── user_repository.go   # users テーブルへの SQL
-│   └── post_repository.go   # posts テーブルへの SQL
+│   ├── post_repository.go   # posts テーブルへの SQL
+│   └── repository_test.go   # テスト（本物の MySQL を使う）
 ├── model/
 │   ├── user.go              # User 構造体と表示名のチェック
 │   └── post.go              # Post 構造体
@@ -45,6 +49,7 @@ sns-app/
 │   ├── init/                # MySQL の初回起動時に実行する SQL（テーブル作成）
 │   └── migrations/          # すでに動いている DB を変えるための SQL
 ├── infra/                   # Cognito のユーザープールを作る Terraform
+├── .github/workflows/       # CI（PR ごとにテストを実行）
 ├── compose.yaml             # ローカル開発用の MySQL
 ├── .env.example             # 環境変数サンプル
 └── docs/images/             # README の画像（アーキテクチャ構成図）
@@ -179,3 +184,24 @@ curl -s -b cookies.txt http://localhost:8080/posts
 - **401（認証エラー）**: Cookie がない、トークンの署名・有効期限・発行元・種類（アクセストークン）・クライアント ID のどれかが合わない、またはトークンの発行日時（`iat`）が `signed_out_at` 以前（同じ秒を含む）。`GlobalSignOut` はそのユーザーのすべてのセッションを取り消すので、ほかの端末のトークンも 401 になる
 - **403（Origin の不一致）**: `GET`・`HEAD` 以外のリクエストで、`Origin` ヘッダーが `ALLOWED_ORIGIN` と一致しない（`Origin` がない場合を含む）。`/signup`・`/confirmcode`・`/login`・`/logout` も対象。認証の確認より先に行う
 - **CORS**: 許可しない。フロントは同じオリジンから（開発中は Vite のプロキシ経由で）呼ぶ
+
+## テスト
+
+```bash
+go test ./...                                   # DB を使わないテストだけ（repository のテストはスキップ）
+(set -a; . ./.env; set +a; go test -race ./...) # MySQL も使って、すべてのテストを実行
+```
+
+| パッケージ | 何を確かめるか | 外部への接続 |
+|---|---|---|
+| `handler` | ルーティング・CSRF 対策・認証・各 API のステータスコードとレスポンス・Cookie の属性・ログアウト後のトークンの拒否 | なし（DB と Cognito は偽物） |
+| `util` | トークンの検証（署名・有効期限・発行元・種類・クライアント ID）と、Cognito に渡す値（`SECRET_HASH` など） | なし（テスト用の鍵と JWKS サーバー、偽の Cognito） |
+| `repository` | SQL（並び順・JOIN・外部キー・重複の扱い・日時のタイムゾーン・絵文字） | MySQL |
+| `model` | 表示名のチェック | なし |
+
+- `repository` のテストは、`DB_HOST` などの接続情報があるときだけ動く。テスト専用のデータベース `sns_app_test` を作り直して使うので、開発用の `DB_NAME` のデータは消えない
+- MySQL は `docker compose up -d --wait` で起動しておく
+
+## CI
+
+`.github/workflows/test.yml` が、`develop`・`main` への PR ごとに、MySQL を立てて `gofmt` の確認・`go vet`・`go test -race ./...` を実行する。CI では `repository` のテストをスキップせず、DB の設定がなければ失敗する。デプロイは行わない。

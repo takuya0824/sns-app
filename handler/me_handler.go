@@ -5,14 +5,13 @@ import (
 	"net/http"
 
 	"sns-app/model"
-	"sns-app/repository"
 
 	"github.com/gin-gonic/gin"
 )
 
 // GET /me — ログインしているユーザーの情報
-func GetMeHandler(c *gin.Context) {
-	user := currentUser(c)
+func (h *Handler) GetMe(c *gin.Context) {
+	user := h.currentUser(c)
 	if user == nil {
 		return
 	}
@@ -20,8 +19,8 @@ func GetMeHandler(c *gin.Context) {
 }
 
 // PUT /me — 表示名の変更
-func UpdateMeHandler(c *gin.Context) {
-	user := currentUser(c)
+func (h *Handler) UpdateMe(c *gin.Context) {
+	user := h.currentUser(c)
 	if user == nil {
 		return
 	}
@@ -40,7 +39,7 @@ func UpdateMeHandler(c *gin.Context) {
 		return
 	}
 
-	if err := repository.UpdateDisplayName(user.ID, displayName); err != nil {
+	if err := h.users.UpdateDisplayName(user.ID, displayName); err != nil {
 		c.String(http.StatusInternalServerError, "表示名の変更に失敗しました")
 		return
 	}

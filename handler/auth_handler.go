@@ -4,18 +4,16 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"os"
 	"time"
 
 	"sns-app/model"
-	"sns-app/repository"
 	auth "sns-app/util"
 
-	"github.com/aws/aws-sdk-go/aws"
 	"github.com/gin-gonic/gin"
 )
 
-func SignupHandler(c *gin.Context) {
+// POST /signup — Cognito にユーザーを登録する（確認コードがメールで届く）
+func (h *Handler) Signup(c *gin.Context) {
 	// リクエストボディで受け取る項目を定義
 	var req struct {
 		Email    string `json:"email"`
@@ -36,13 +34,7 @@ func SignupHandler(c *gin.Context) {
 		return
 	}
 
-	// CognitoのクライアントIDとシークレットを環境変数から取得
-	clientID := os.Getenv("COGNITO_CLIENT_ID")
-	clientSecret := os.Getenv("COGNITO_CLIENT_SECRET")
-
-	// サインアップ処理を実行
-	_, err := auth.Signup(clientID, clientSecret, req.Email, req.Password, displayName)
-	if err != nil {
+	if err := h.auth.Signup(req.Email, req.Password, displayName); err != nil {
 		log.Println("Signupエラー:", err)
 		c.String(http.StatusInternalServerError, "サインアップに失敗しました")
 		return
@@ -54,8 +46,8 @@ func SignupHandler(c *gin.Context) {
 	})
 }
 
-// ConfirmSignupハンドラ関数
-func ConfirmSignupHandler(c *gin.Context) {
+// POST /confirmcode — 確認コードでサインアップを確定する
+func (h *Handler) ConfirmSignup(c *gin.Context) {
 	// リクエストボディの構造体を定義（メールアドレスと確認コードを受け取る）
 	var req struct {
 		Email            string `json:"email"`
@@ -68,13 +60,7 @@ func ConfirmSignupHandler(c *gin.Context) {
 		return
 	}
 
-	// 環境変数からCognitoのクライアントIDとシークレットを取得
-	clientID := os.Getenv("COGNITO_CLIENT_ID")
-	clientSecret := os.Getenv("COGNITO_CLIENT_SECRET")
-
-	// 確認コードをCognitoに送信してサインアップを確定
-	_, err := auth.ConfirmCode(clientID, clientSecret, req.Email, req.ConfirmationCode)
-	if err != nil {
+	if err := h.auth.ConfirmCode(req.Email, req.ConfirmationCode); err != nil {
 		c.String(http.StatusBadRequest, "確認コードの検証に失敗しました")
 		return
 	}
@@ -85,8 +71,8 @@ func ConfirmSignupHandler(c *gin.Context) {
 	})
 }
 
-// Loginハンドラ関数
-func LoginHandler(c *gin.Context) {
+// POST /login — ログインし、アクセストークンを Cookie に入れる
+func (h *Handler) Login(c *gin.Context) {
 	var req struct {
 		Email    string `json:"email"`
 		Password string `json:"password"`
@@ -97,18 +83,14 @@ func LoginHandler(c *gin.Context) {
 		return
 	}
 
-	clientID := os.Getenv("COGNITO_CLIENT_ID")
-	clientSecret := os.Getenv("COGNITO_CLIENT_SECRET")
-
-	authResult, err := auth.Login(clientID, clientSecret, req.Email, req.Password)
+	accessToken, expiresIn, err := h.auth.Login(req.Email, req.Password)
 	if err != nil {
 		c.String(http.StatusUnauthorized, "ログインに失敗しました")
 		return
 	}
 
 	// アクセストークンは JavaScript から読めない Cookie に入れ、本文では有効期限だけを返す
-	expiresIn := aws.Int64Value(authResult.ExpiresIn)
-	setTokenCookie(c, aws.StringValue(authResult.AccessToken), int(expiresIn))
+	setTokenCookie(c, accessToken, int(expiresIn))
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{
 		"expires_at": time.Now().Add(time.Duration(expiresIn) * time.Second).UTC().Format(time.RFC3339),
@@ -117,20 +99,20 @@ func LoginHandler(c *gin.Context) {
 
 // POST /logout — Cognito のセッションを取り消し、Cookie を消す
 // トークンがない・期限切れなどでも、Cookie は消して成功を返す
-func LogoutHandler(c *gin.Context) {
+func (h *Handler) Logout(c *gin.Context) {
 	setTokenCookie(c, "", -1)
 
-	tokenUser, err := auth.Authenticate(c.Request)
+	tokenUser, err := h.auth.Authenticate(c.Request)
 	if err != nil {
 		c.Status(http.StatusNoContent)
 		return
 	}
 
-	if err := auth.GlobalSignOut(tokenUser.AccessToken); err != nil {
+	if err := h.auth.GlobalSignOut(tokenUser.AccessToken); err != nil {
 		log.Printf("Cognito のログアウトに失敗しました: %v", err)
 	}
 	// Cognito で取り消しても、手元の検証（署名・有効期限）は通ってしまうので、ログアウトした日時を記録して拒否する
-	if err := repository.RecordSignOut(tokenUser.Sub); err != nil {
+	if err := h.users.RecordSignOut(tokenUser.Sub); err != nil {
 		c.String(http.StatusInternalServerError, "ログアウトに失敗しました")
 		return
 	}

@@ -1,0 +1,86 @@
+package handler
+
+import (
+	"net/http"
+
+	"sns-app/model"
+	auth "sns-app/util"
+
+	"github.com/gin-gonic/gin"
+)
+
+// users テーブルへの操作（repository.Repository が満たす）
+type UserStore interface {
+	FindUserBySub(sub string) (*model.User, error)
+	CreateUser(sub, email, displayName string) (*model.User, error)
+	UpdateDisplayName(userID int, displayName string) error
+	RecordSignOut(sub string) error
+}
+
+// posts テーブルへの操作（repository.Repository が満たす）
+type PostStore interface {
+	CreatePost(content string, userID int) (int, error)
+	SearchPostAll(viewerID int) ([]model.Post, error)
+	SearchPost(id int, viewerID int) (model.Post, error)
+	FindPostOwner(id int) (int, error)
+	UpdatePost(id int, content string) error
+	DeletePost(id int) error
+}
+
+// Cognito の呼び出しとトークンの検証（auth.Client が満たす）
+type Auth interface {
+	Authenticate(r *http.Request) (*auth.TokenUser, error)
+	GetUserProfile(accessToken string) (email string, name string, err error)
+	Signup(email, password, displayName string) error
+	ConfirmCode(email, confirmationCode string) error
+	Login(email, password string) (accessToken string, expiresIn int64, err error)
+	GlobalSignOut(accessToken string) error
+}
+
+// API のハンドラー。DB と Cognito はインターフェースで受け取るので、テストでは偽物に差し替えられる
+type Handler struct {
+	users UserStore
+	posts PostStore
+	auth  Auth
+}
+
+func New(users UserStore, posts PostStore, auth Auth) *Handler {
+	return &Handler{users: users, posts: posts, auth: auth}
+}
+
+// ルーティング。allowedOrigin は GET・HEAD 以外で受け付けるフロントのオリジン
+func (h *Handler) Router(allowedOrigin string) *gin.Engine {
+	r := gin.New()
+	// 末尾の / をリダイレクトしない（リダイレクトはミドルウェアを通らずに返るため）。メソッドが違うときは 405 にする
+	r.RedirectTrailingSlash = false
+	r.HandleMethodNotAllowed = true
+	r.Use(secure(allowedOrigin))
+	r.POST("/posts", h.CreatePost)
+	r.GET("/posts", h.IndexPosts)
+	r.GET("/posts/:id", h.ShowPost)
+	r.PUT("/posts/:id", h.UpdatePost)
+	r.DELETE("/posts/:id", h.DeletePost)
+	r.POST("/signup", h.Signup)
+	r.POST("/confirmcode", h.ConfirmSignup)
+	r.POST("/login", h.Login)
+	r.POST("/logout", h.Logout)
+	r.GET("/me", h.GetMe)
+	r.PUT("/me", h.UpdateMe)
+	return r
+}
+
+// 全リクエストに共通のセキュリティの処理
+// フロントは同じオリジンから（開発中は Vite のプロキシ経由で）呼ぶので、CORS は許可しない
+func secure(allowedOrigin string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		// ブラウザに Content-Type を推測させない（JSON やエラーの text/plain を HTML として扱わせない）
+		c.Header("X-Content-Type-Options", "nosniff")
+
+		// CSRF 対策: GET・HEAD 以外は、許可したオリジンのページからのリクエストだけを受け付ける
+		method := c.Request.Method
+		if method != http.MethodGet && method != http.MethodHead && c.GetHeader("Origin") != allowedOrigin {
+			c.String(http.StatusForbidden, "許可されていないオリジンです")
+			c.Abort()
+		}
+	}
+}

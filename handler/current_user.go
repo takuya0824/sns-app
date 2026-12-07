@@ -15,8 +15,8 @@ import (
 // リクエストのトークンを検証し、リクエストしたユーザーを返す
 // users テーブルにまだいなければ、Cognito からメールアドレスと表示名を取得して登録する
 // 失敗したときはエラーのレスポンスを書いて nil を返すので、呼び出し側はそのまま return する
-func currentUser(c *gin.Context) *model.User {
-	tokenUser, err := auth.Authenticate(c.Request)
+func (h *Handler) currentUser(c *gin.Context) *model.User {
+	tokenUser, err := h.auth.Authenticate(c.Request)
 	if errors.Is(err, auth.ErrUnauthorized) {
 		c.String(http.StatusUnauthorized, "認証エラー")
 		return nil
@@ -27,7 +27,7 @@ func currentUser(c *gin.Context) *model.User {
 		return nil
 	}
 
-	user, err := repository.FindUserBySub(tokenUser.Sub)
+	user, err := h.users.FindUserBySub(tokenUser.Sub)
 	if err == nil {
 		// ログアウトより前に発行されたトークンは使えない
 		// （iat も signed_out_at も秒単位なので、同じ秒に発行されたものも拒否する）
@@ -43,7 +43,7 @@ func currentUser(c *gin.Context) *model.User {
 	}
 
 	// 初めてのアクセス
-	email, name, err := auth.GetUserProfile(tokenUser.AccessToken)
+	email, name, err := h.auth.GetUserProfile(tokenUser.AccessToken)
 	if err != nil {
 		log.Printf("Cognito からのユーザー情報の取得に失敗しました: %v", err)
 		c.String(http.StatusInternalServerError, "ユーザー情報の取得に失敗しました")
@@ -55,7 +55,7 @@ func currentUser(c *gin.Context) *model.User {
 		displayName = ""
 	}
 
-	user, err = repository.CreateUser(tokenUser.Sub, email, displayName)
+	user, err = h.users.CreateUser(tokenUser.Sub, email, displayName)
 	if err != nil {
 		c.String(http.StatusInternalServerError, "ユーザーの登録に失敗しました")
 		return nil

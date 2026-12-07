@@ -3,37 +3,33 @@ package repository
 import (
 	"database/sql"
 	"fmt"
-	"log"
+
+	_ "github.com/go-sql-driver/mysql"
 )
 
-var db *sql.DB
-
-// データベースの初期化を行う関数
-func InitDB(user, password, host, port, dbname string) (err error) {
-	// MySQLへの接続文字列を作成
+// MySQL に接続する（Ping まで行うので、MySQL が起動していなければエラーになる）
+func Open(user, password, host, port, dbname string) (*sql.DB, error) {
 	// MySQL（compose.yaml の TZ=Asia/Tokyo）は日時を日本時間で保存するので、
 	// loc で読み込むときのタイムゾーンを合わせる（指定しないと UTC とみなされ 9 時間ずれる）
 	dataSourceName := fmt.Sprintf(
 		"%s:%s@tcp(%s:%s)/%s?parseTime=true&loc=Asia%%2FTokyo", user, password, host, port, dbname)
 
-	// MySQLに接続
-	db, err = sql.Open("mysql", dataSourceName)
+	db, err := sql.Open("mysql", dataSourceName)
 	if err != nil {
-		log.Printf("データベース接続エラー: %v", err)
-		return err
+		return nil, err
 	}
-
-	// データベースの接続情報を返却
-	return db.Ping()
+	if err := db.Ping(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
 }
 
-// データベース接続を閉じる関数
-func CloseDB() {
-	if db != nil {
-		// データベース接続を閉じる
-		err := db.Close()
-		if err != nil {
-			log.Printf("データベースクローズエラー: %v", err)
-		}
-	}
+// users・posts テーブルへの SQL
+type Repository struct {
+	db *sql.DB
+}
+
+func New(db *sql.DB) *Repository {
+	return &Repository{db: db}
 }
