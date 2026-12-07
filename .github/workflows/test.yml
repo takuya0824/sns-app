@@ -3,6 +3,13 @@ name: test
 on:
   pull_request:
     branches: [main, develop]
+    # テストに関わるファイルが変わった PR だけで動かす
+    paths:
+      - "**.go"
+      - go.mod
+      - go.sum
+      - db/init/** # repository のテストがこのスキーマで DB を作る
+      - .github/workflows/test.yml
 
 jobs:
   test:
