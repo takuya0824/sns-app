@@ -205,3 +205,7 @@ go test ./...                                   # DB を使わないテストだ
 ## CI
 
 `.github/workflows/test.yml` が、`develop`・`main` への PR のうち、Go のコード・`go.mod`・`go.sum`・`db/init/`・このワークフローを変えたものについて、MySQL を立てて `gofmt` の確認・`go vet`・`go test -race ./...` を実行する。CI では `repository` のテストをスキップせず、DB の設定がなければ失敗する。デプロイは行わない。
+
+## ライセンス
+
+MIT License。詳細は [LICENSE](./LICENSE) を参照。
