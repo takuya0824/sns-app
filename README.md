@@ -23,7 +23,8 @@
 | データベース | MySQL（ローカルは Docker Compose） | 8.4 |
 | 認証 | Amazon Cognito（aws-sdk-go-v2）、JWT の検証（golang-jwt / keyfunc） | aws-sdk-go-v2 / jwt v5 / keyfunc v2 |
 | 画像の保存 | Amazon S3（aws-sdk-go-v2。署名付きの POST でアップロード。ローカルは LocalStack） | aws-sdk-go-v2 / LocalStack 4.14 |
-| IaC | Terraform（AWS プロバイダー） | Terraform 1.6 以上 / AWS プロバイダー 6.x |
+| 実行環境（AWS） | CloudFront（画面・API・画像をパスで振り分け）、S3、ALB、ECS Fargate（ARM64）、RDS for MySQL、Secrets Manager | - |
+| IaC | Terraform（AWS プロバイダー） | Terraform 1.12 以上 / AWS プロバイダー 6.x |
 
 ## アーキテクチャ構成図
 
@@ -75,6 +76,7 @@ sns-app/
 │       └── styles/global.css # 色・余白などのデザインの基本
 ├── infra/
 │   ├── cognito-local/       # ローカル開発用の Cognito のユーザープールを作る Terraform
+│   ├── terraform/           # AWS で動かす環境（VPC・ALB・ECS・RDS・Cognito・S3・CloudFront など）を作る Terraform
 │   └── localstack/          # LocalStack の起動時に画像のバケットを作るスクリプトと、バケットの CORS の設定
 ├── .github/workflows/       # CI（コードを変えた PR でテスト・ビルドを実行）
 ├── compose.yaml             # ローカル開発用の MySQL と LocalStack（S3）
@@ -91,7 +93,7 @@ sns-app/
 | Node.js | 20.19 以上、または 22.12 以上（Vite 8 の要件） |
 | npm | 10 以上 |
 | Docker / Docker Compose | Compose v2 |
-| Terraform | 1.6 以上 |
+| Terraform | 1.12 以上 |
 | AWS CLI（認証情報の設定済み。Terraform で使う） | v2 |
 
 ## セットアップ手順
@@ -225,6 +227,68 @@ curl -s -c cookies.txt -X POST http://localhost:8080/login \
 
 curl -s -b cookies.txt http://localhost:8080/posts
 ```
+
+## AWS 環境
+
+`infra/terraform/` で、AWS で画面と API を動かす環境を作る。見せるときだけ作り、使わないときは消す（作っている間は 1 か月あたり約 8,000〜9,000 円。大きいのは ALB と RDS）。ローカル開発用の Cognito（`infra/cognito-local/`）とは、state もリソースも別にする。
+
+| 部分 | 使うもの |
+|---|---|
+| 入口 | CloudFront 1 つ。`/api/*` は ALB（`/api` を外して API へ）、`/media/*` は画像のバケット（`/media` を外してキーに）、それ以外は画面のバケット。画面・API・画像が同じオリジンになるので、Cookie（`SameSite=Strict`）と `Origin` の確認がローカルと同じに動く |
+| 画面 | S3（`npm run build` の `dist/`）。React Router の URL は、CloudFront Function で `index.html` にする |
+| API | ALB → ECS Fargate（ARM64、タスク 1 つ）。ALB は CloudFront からだけ受ける（セキュリティグループで CloudFront の IP の一覧だけを許し、CloudFront が付ける秘密のヘッダー `X-Origin-Verify` がなければ 403） |
+| DB | RDS for MySQL 8.4（`db.t4g.micro`、シングル AZ、プライベートサブネット）。`time_zone` を `Asia/Tokyo` にする |
+| 認証 | AWS 環境用の Cognito のユーザープール（設定はローカル開発用と同じ） |
+| パスワード | DB のパスワードと Cognito のクライアントシークレットは Secrets Manager に入れ、ECS がタスクの起動時に環境変数へ入れる |
+| ネットワーク | VPC（2 AZ）。NAT ゲートウェイは作らず、ECS のタスクはパブリックサブネットでパブリック IP を持つ（受け付けるのは ALB からだけ） |
+
+### 作る
+
+```bash
+cd infra/terraform
+terraform init
+terraform apply
+```
+
+state はローカルの `infra/terraform/terraform.tfstate` に保存される。DB のパスワードなどが平文で入るので、git には含めない。
+
+### API・DB・画面を用意する
+
+1. API のイメージを ARM64 でビルドし、ECR に push する（ECS は push されるまで起動に失敗し続け、push すると起動する）
+
+   ```bash
+   REPO=$(terraform -chdir=infra/terraform output -raw ecr_repository_url)
+   aws ecr get-login-password --region ap-northeast-1 | docker login --username AWS --password-stdin "${REPO%%/*}"
+   docker build --platform linux/arm64 -t "${REPO}:latest" .
+   docker push "${REPO}:latest"
+   ```
+
+2. DB にスキーマを当てる。`db/init/01_schema.sql` を、1 回だけ動かす ECS のタスク（`mysql` のクライアント）で実行する（`terraform output db_init_run_task` の値を使う）
+
+   ```bash
+   aws ecs run-task --cluster sns-app --launch-type FARGATE --task-definition sns-app-db-init \
+     --network-configuration "awsvpcConfiguration={subnets=[<subnet-id>,<subnet-id>],securityGroups=[<security-group-id>],assignPublicIp=ENABLED}"
+   ```
+
+3. 画面をビルドして S3 に置く。`assets/`（ファイル名にハッシュが入る）は長くキャッシュさせ、`index.html` などはキャッシュさせない
+
+   ```bash
+   BUCKET=$(terraform -chdir=infra/terraform output -raw frontend_bucket)
+   cd frontend && npm run build
+   aws s3 sync dist/assets "s3://$BUCKET/assets" --delete --cache-control "public, max-age=31536000, immutable"
+   aws s3 sync dist "s3://$BUCKET" --delete --exclude "assets/*" --cache-control "no-cache"
+   ```
+
+`terraform output -raw app_url`（`https://<distribution-id>.cloudfront.net`）を開く。
+
+### 消す
+
+```bash
+cd infra/terraform
+terraform destroy
+```
+
+RDS のスナップショットは残さず、S3 のバケット・ECR のイメージも中身ごと消す。次に作るときは、DB は空から始まる。
 
 ## API
 
