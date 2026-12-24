@@ -70,6 +70,7 @@ func (h *Handler) Router(allowedOrigin string) *gin.Engine {
 	r.RedirectTrailingSlash = false
 	r.HandleMethodNotAllowed = true
 	r.Use(secure(allowedOrigin))
+	r.GET("/health", health)
 	r.POST("/posts", h.CreatePost)
 	r.GET("/posts", h.IndexPosts)
 	r.GET("/posts/:id", h.ShowPost)
@@ -87,6 +88,11 @@ func (h *Handler) Router(allowedOrigin string) *gin.Engine {
 	r.PUT("/me", h.UpdateMe)
 	r.POST("/uploads", h.CreateUpload)
 	return r
+}
+
+// GET /health — ロードバランサーのヘルスチェック。認証なしで 200 を返す（DB などには問い合わせない）
+func health(c *gin.Context) {
+	c.String(http.StatusOK, "ok")
 }
 
 // 全リクエストに共通のセキュリティの処理

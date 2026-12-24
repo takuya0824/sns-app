@@ -76,6 +76,7 @@ sns-app/
 ├── infra/                   # Cognito のユーザープールと、画像の S3 バケット・CloudFront を作る Terraform
 ├── .github/workflows/       # CI（コードを変えた PR でテスト・ビルドを実行）
 ├── compose.yaml             # ローカル開発用の MySQL
+├── Dockerfile               # API のイメージ（distroless。.dockerignore でビルドに要るファイルだけを送る）
 ├── .env.example             # 環境変数サンプル
 └── docs/images/             # README の画像（アーキテクチャ構成図）
 ```
@@ -192,6 +193,18 @@ docker exec -i -e MYSQL_PWD="$DB_PASSWORD" sns-app-db \
 | `005_add_user_images.sql` | `users` にプロフィール画像・カバー画像のキーの列 `avatar_key`・`cover_key` を足す |
 | `006_add_posts_image.sql` | `posts` に投稿の画像のキーの列 `image_key` を足す |
 
+### API をコンテナで動かす
+
+AWS（ECS）で動かすイメージを、手元でもビルドして確かめられる。
+
+```bash
+docker build --platform linux/arm64 -t sns-app-api .
+```
+
+- Go でビルドした 1 つのバイナリを、シェルのない最小のイメージ（`gcr.io/distroless/static-debian12:nonroot`）に入れる。root ではないユーザーで動く
+- タイムゾーンのデータはバイナリに入れている（`time/tzdata`）。DSN の `loc=Asia/Tokyo` に要る
+- 環境変数は `.env` と同じものを渡す（イメージには `.env` を入れない）。コンテナから手元の MySQL につなぐときは、`DB_HOST` を `host.docker.internal` にする
+
 ### 動作確認
 
 ```bash
@@ -214,6 +227,7 @@ curl -s -b cookies.txt http://localhost:8080/posts
 
 | メソッド | パス | 認証 | 内容 |
 |---|---|---|---|
+| `GET` | `/health` | 不要 | ヘルスチェック（ロードバランサー用）。`200` と `ok` を返す |
 | `POST` | `/signup` | 不要 | ユーザー登録（`email`・`password`・`name`）。`name` は表示名（1〜30 文字）。確認コードがメールで届く |
 | `POST` | `/confirmcode` | 不要 | 確認コードの入力（`email`・`confirmation_code`） |
 | `POST` | `/login` | 不要 | ログイン（`email`・`password`）。アクセストークンを Cookie に入れ、本文では有効期限 `expires_at` を返す |
