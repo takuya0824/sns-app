@@ -1,12 +1,30 @@
 name: frontend
 
+# PR では、画面のファイルを変えたときだけ型チェックとビルドをする。
+# main への push（リリース PR のマージ）では、ビルドの後に画面をデプロイする。Actions の画面から手動でも実行できる。
+# AWS 環境があるとき（GitHub の変数 AWS_DEPLOY_ROLE_ARN などを登録しているとき）だけデプロイし、ないときはスキップする。
+# 手順は README の「AWS 環境」と同じ
+#
+# セキュリティ（test.yml と同じ）
+# - ビルド（npm ci・npm run build）は AWS にログインする前に済ませる（依存パッケージのスクリプトから、AWS の認証情報を読めないようにするため）
+# - アクションはコミットのハッシュで指定する
+# - アカウント ID を含む変数（ロールの ARN・バケット名）は、Secret の AWS_ACCOUNT_ID を参照してログで伏せる
 on:
+  push:
+    branches: [main]
+    paths:
+      - frontend/**
+      - .github/workflows/frontend.yml
   pull_request:
     branches: [main, develop]
     # 画面に関わるファイルが変わった PR だけで動かす
     paths:
       - frontend/**
       - .github/workflows/frontend.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -17,9 +35,9 @@ jobs:
         working-directory: frontend
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -31,3 +49,56 @@ jobs:
       # 型チェック（tsc --noEmit）とビルド
       - name: npm run build
         run: npm run build
+
+  deploy:
+    needs: build
+    # PR（ref が refs/pull/...）と main 以外での手動実行ではデプロイしない
+    if: github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # GitHub の OIDC で AWS のロールを使うため
+    env:
+      AWS_REGION: ap-northeast-1
+      AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }} # ログで伏せるために参照する（値は使わない）
+    steps:
+      # アカウント ID を含む変数（FRONTEND_BUCKET など）は、ここより後のステップにだけ渡す
+      - name: Secret の AWS_ACCOUNT_ID が登録されているか確かめる
+        run: |
+          if [ -z "$AWS_ACCOUNT_ID" ]; then
+            echo "::error::Secret の AWS_ACCOUNT_ID が未登録です。ログにアカウント ID が出るので、登録してから実行してください（README の「AWS 環境」）"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # --- ビルド（AWS にはまだログインしない） ---
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 画面をビルド
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      # --- デプロイ（ここから AWS の認証情報を使う） ---
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # assets/（ファイル名にハッシュが入る）は長くキャッシュさせ、index.html などはキャッシュさせない
+      - name: 画面を S3 に置き、CloudFront のキャッシュを消す
+        env:
+          FRONTEND_BUCKET: ${{ vars.FRONTEND_BUCKET }}
+          CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+        run: |
+          aws s3 sync frontend/dist/assets "s3://${FRONTEND_BUCKET}/assets" --delete --cache-control "public, max-age=31536000, immutable"
+          aws s3 sync frontend/dist "s3://${FRONTEND_BUCKET}" --delete --exclude "assets/*" --cache-control "no-cache"
+          aws cloudfront create-invalidation --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" --paths "/*" > /dev/null
