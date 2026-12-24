@@ -15,12 +15,15 @@ type UserStore interface {
 	CreateUser(sub, email, displayName string) (*model.User, error)
 	UpdateDisplayName(userID int, displayName string) error
 	RecordSignOut(sub string) error
+	UserExists(id int) (bool, error)
+	Follow(followerID, followeeID int) error
+	Unfollow(followerID, followeeID int) error
 }
 
 // posts テーブルへの操作（repository.Repository が満たす）
 type PostStore interface {
 	CreatePost(content string, userID int) (int, error)
-	SearchPostAll(viewerID int) ([]model.Post, error)
+	SearchPostAll(viewerID int, followingOnly bool) ([]model.Post, error)
 	SearchPost(id int, viewerID int) (model.Post, error)
 	FindPostOwner(id int) (int, error)
 	UpdatePost(id int, content string) error
@@ -64,6 +67,8 @@ func (h *Handler) Router(allowedOrigin string) *gin.Engine {
 	r.POST("/confirmcode", h.ConfirmSignup)
 	r.POST("/login", h.Login)
 	r.POST("/logout", h.Logout)
+	r.PUT("/users/:id/follow", h.Follow)
+	r.DELETE("/users/:id/follow", h.Unfollow)
 	r.GET("/me", h.GetMe)
 	r.PUT("/me", h.UpdateMe)
 	return r

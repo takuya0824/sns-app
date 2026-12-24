@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { updatePost } from '../api/endpoints';
+import { followUser, unfollowUser, updatePost } from '../api/endpoints';
 import type { Post } from '../api/types';
 import { useAutosize } from '../hooks/useAutosize';
 import { countChars, MAX_POST_LENGTH, UNNAMED_USER } from '../lib/limits';
@@ -17,14 +17,16 @@ type Props = {
   highlighted?: boolean;
   onUpdated: (post: Post) => void;
   onRequestDelete: (post: Post) => void;
+  onFollowChange: (userId: number, following: boolean) => void;
 };
 
-export function PostCard({ post, now, highlighted, onUpdated, onRequestDelete }: Props) {
+export function PostCard({ post, now, highlighted, onUpdated, onRequestDelete, onFollowChange }: Props) {
   const toast = useToast();
   const [menuOpen, setMenuOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(post.content);
   const [saving, setSaving] = useState(false);
+  const [followBusy, setFollowBusy] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   useAutosize(textareaRef, draft);
@@ -87,6 +89,20 @@ export function PostCard({ post, now, highlighted, onUpdated, onRequestDelete }:
     }
   };
 
+  const toggleFollow = async () => {
+    const following = !post.is_following;
+    setFollowBusy(true);
+    try {
+      await (following ? followUser(post.user_id) : unfollowUser(post.user_id));
+      onFollowChange(post.user_id, following);
+      toast.success(following ? `${userName} さんをフォローしました` : `${userName} さんのフォローを外しました`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'フォローを変更できませんでした');
+    } finally {
+      setFollowBusy(false);
+    }
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -114,6 +130,20 @@ export function PostCard({ post, now, highlighted, onUpdated, onRequestDelete }:
               </span>
             )}
           </span>
+
+          {/* フォローできるのは他人の投稿だけ */}
+          {!post.is_mine && (
+            <Button
+              size="sm"
+              variant={post.is_following ? 'secondary' : 'primary'}
+              aria-pressed={post.is_following}
+              onClick={toggleFollow}
+              loading={followBusy}
+              className={styles.follow}
+            >
+              {post.is_following ? 'フォロー中' : 'フォロー'}
+            </Button>
+          )}
 
           {/* 編集・削除できるのは自分の投稿だけ */}
           {post.is_mine && !editing && (

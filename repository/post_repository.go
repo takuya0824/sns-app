@@ -8,11 +8,21 @@ import (
 	"sns-app/model"
 )
 
-// 投稿と投稿者の表示名を取得する SELECT
+// 投稿と投稿者の表示名、リクエストしたユーザー（1 つ目の ? に渡す）が投稿者をフォローしているかを取得する SELECT
+// LEFT JOIN なので、フォローしていなければ f の列は NULL になる
 const selectPost = `
-SELECT p.id, p.content, p.user_id, u.display_name, p.created_at, p.updated_at
+SELECT p.id, p.content, p.user_id, u.display_name, f.follower_id IS NOT NULL, p.created_at, p.updated_at
 FROM posts p
-JOIN users u ON u.id = p.user_id`
+JOIN users u ON u.id = p.user_id
+LEFT JOIN follows f ON f.follower_id = ? AND f.followee_id = p.user_id`
+
+// 1 行を Post に読み込む（*sql.Row と *sql.Rows のどちらでも使う）
+func scanPost(row interface{ Scan(...any) error }, viewerID int) (model.Post, error) {
+	var post model.Post
+	err := row.Scan(&post.ID, &post.Content, &post.UserID, &post.AuthorName, &post.IsFollowing, &post.CreatedAt, &post.UpdatedAt)
+	post.IsMine = post.UserID == viewerID
+	return post, err
+}
 
 // 投稿の新規登録
 func (r *Repository) CreatePost(content string, userID int) (int, error) {
@@ -33,9 +43,14 @@ func (r *Repository) CreatePost(content string, userID int) (int, error) {
 	return int(id), nil
 }
 
-// 投稿の一覧検索（新しい順）。viewerID は、自分の投稿かどうか（IsMine）を決めるために使う
-func (r *Repository) SearchPostAll(viewerID int) ([]model.Post, error) {
-	rows, err := r.db.Query(selectPost + " ORDER BY p.id DESC")
+// 投稿の一覧検索（新しい順）。viewerID は、自分の投稿か（IsMine）・投稿者をフォローしているか（IsFollowing）を決めるために使う
+// followingOnly なら、フォローしている人の投稿だけにする（自分の投稿は入らない）
+func (r *Repository) SearchPostAll(viewerID int, followingOnly bool) ([]model.Post, error) {
+	query := selectPost
+	if followingOnly {
+		query += " WHERE f.follower_id IS NOT NULL"
+	}
+	rows, err := r.db.Query(query+" ORDER BY p.id DESC", viewerID)
 	if err != nil {
 		log.Printf("投稿の一覧検索に失敗しました: %v", err)
 		return nil, fmt.Errorf("投稿の一覧検索に失敗しました: %w", err)
@@ -45,12 +60,11 @@ func (r *Repository) SearchPostAll(viewerID int) ([]model.Post, error) {
 	// 0 件のときも JSON で null ではなく [] を返すように、空のスライスで始める
 	posts := make([]model.Post, 0)
 	for rows.Next() {
-		var post model.Post
-		if err := rows.Scan(&post.ID, &post.Content, &post.UserID, &post.AuthorName, &post.CreatedAt, &post.UpdatedAt); err != nil {
+		post, err := scanPost(rows, viewerID)
+		if err != nil {
 			log.Printf("投稿データの読み取りに失敗しました: %v", err)
 			return nil, fmt.Errorf("投稿データの読み取りに失敗しました: %w", err)
 		}
-		post.IsMine = post.UserID == viewerID
 		posts = append(posts, post)
 	}
 	if err := rows.Err(); err != nil {
@@ -63,10 +77,7 @@ func (r *Repository) SearchPostAll(viewerID int) ([]model.Post, error) {
 
 // 投稿の詳細検索。見つからなければ ErrNotFound
 func (r *Repository) SearchPost(id int, viewerID int) (model.Post, error) {
-	var post model.Post
-
-	row := r.db.QueryRow(selectPost+" WHERE p.id = ?", id)
-	err := row.Scan(&post.ID, &post.Content, &post.UserID, &post.AuthorName, &post.CreatedAt, &post.UpdatedAt)
+	post, err := scanPost(r.db.QueryRow(selectPost+" WHERE p.id = ?", viewerID, id), viewerID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return post, ErrNotFound
 	}
@@ -74,8 +85,6 @@ func (r *Repository) SearchPost(id int, viewerID int) (model.Post, error) {
 		log.Printf("投稿の詳細検索に失敗しました: %v", err)
 		return post, fmt.Errorf("投稿の詳細検索に失敗しました: %w", err)
 	}
-
-	post.IsMine = post.UserID == viewerID
 	return post, nil
 }
 

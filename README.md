@@ -6,7 +6,8 @@
 
 - メールアドレス・パスワード・表示名でのユーザー登録（確認コードをメールで送り、入力するとそのままログインする）、ログイン・ログアウト。ログインの有効期限が切れると、自動でログイン画面に戻る
 - 投稿の一覧・詳細・作成・更新・削除（ログインが必要）。投稿者はトークンから決まり、編集・削除は投稿者本人だけができる
-- タイムライン（新しい順、相対時刻の表示、タブに戻ったときに自動で再読み込み）
+- タイムライン（新しい順、相対時刻の表示、タブに戻ったときに自動で再読み込み）。「すべて」と「フォロー中」を切り替えられる
+- ほかのユーザーのフォロー・フォローの解除（投稿のカードから）。「フォロー中」には、フォローしている人の投稿だけが出る
 - 投稿の文字数のカウンター、その場での編集、確認ダイアログ付きの削除。⌘ / Ctrl + Enter で投稿・保存、Esc で編集の取り消し
 - 表示名の確認・変更（未設定のユーザーには設定を促す）
 - ライト / ダークモード（OS の設定に合わせる）とスマートフォンの幅に対応
@@ -16,7 +17,7 @@
 | レイヤー | 技術 | バージョン |
 |---|---|---|
 | フロントエンド | React / TypeScript / Vite、CSS Modules | React 19 / TypeScript 7 / Vite 8 |
-| バックエンド | Go / Gin | Go 1.25 / Gin 1.12 |
+| バックエンド | Go / Gin | Go 1.27 / Gin 1.12 |
 | データベース | MySQL（ローカルは Docker Compose） | 8.4 |
 | 認証 | Amazon Cognito（aws-sdk-go）、JWT の検証（golang-jwt / keyfunc） | aws-sdk-go v1.55 / jwt v5 / keyfunc v2 |
 | IaC | Terraform（AWS プロバイダー） | Terraform 1.6 以上 / AWS プロバイダー 6.x |
@@ -36,6 +37,7 @@ sns-app/
 │   ├── current_user.go      # トークンの検証（ログアウト済みの拒否を含む）と、リクエストしたユーザーの取得・登録
 │   ├── me_handler.go        # /me（表示名の確認・変更）
 │   ├── post_handler.go      # /posts の CRUD（編集・削除は投稿者本人だけ）
+│   ├── follow_handler.go    # /users/{id}/follow（フォロー・解除）
 │   └── *_test.go            # ハンドラーのテスト（DB と Cognito は偽物）
 ├── util/
 │   ├── auth.go              # Cognito の呼び出しと、Cookie の JWT の検証
@@ -44,6 +46,7 @@ sns-app/
 │   ├── database.go          # MySQL への接続
 │   ├── user_repository.go   # users テーブルへの SQL
 │   ├── post_repository.go   # posts テーブルへの SQL
+│   ├── follow_repository.go # follows テーブルへの SQL
 │   └── repository_test.go   # テスト（本物の MySQL を使う）
 ├── model/
 │   ├── user.go              # User 構造体と表示名のチェック
@@ -64,7 +67,7 @@ sns-app/
 │       ├── lib/             # 日時の表示、パスワードの条件、文字数
 │       └── styles/global.css # 色・余白などのデザインの基本
 ├── infra/                   # Cognito のユーザープールを作る Terraform
-├── .github/workflows/       # CI（コードを変えた PR でテストを実行）
+├── .github/workflows/       # CI（コードを変えた PR でテスト・ビルドを実行）
 ├── compose.yaml             # ローカル開発用の MySQL
 ├── .env.example             # 環境変数サンプル
 └── docs/images/             # README の画像（アーキテクチャ構成図）
@@ -74,7 +77,7 @@ sns-app/
 
 | ツール | バージョン |
 |---|---|
-| Go | 1.25 以上 |
+| Go | 1.27.5 以上 |
 | Node.js | 20.19 以上、または 22.12 以上（Vite 8 の要件） |
 | npm | 10 以上 |
 | Docker / Docker Compose | Compose v2 |
@@ -168,6 +171,7 @@ docker exec -i -e MYSQL_PWD="$DB_PASSWORD" sns-app-db \
 |---|---|
 | `001_add_users.sql` | `users` テーブルを追加し、`posts.user_id` に外部キーを付ける。**既存の投稿はすべて削除する** |
 | `002_add_signed_out_at.sql` | `users` にログアウトした日時の列 `signed_out_at` を足す |
+| `003_add_follows.sql` | フォローの表 `follows` を足す |
 
 ### 動作確認
 
@@ -197,11 +201,13 @@ curl -s -b cookies.txt http://localhost:8080/posts
 | `POST` | `/logout` | 不要 | ログアウト。Cognito のセッションを取り消し、Cookie を消す。`204 No Content` |
 | `GET` | `/me` | 必要 | ログインしているユーザー（`id`・`email`・`display_name`） |
 | `PUT` | `/me` | 必要 | 表示名の変更（`display_name`、1〜30 文字） |
-| `GET` | `/posts` | 必要 | 投稿の一覧（新しい順）。各投稿に投稿者の表示名 `author_name` と、自分の投稿かどうか `is_mine` が付く |
+| `GET` | `/posts` | 必要 | 投稿の一覧（新しい順）。各投稿に投稿者の表示名 `author_name`、自分の投稿かどうか `is_mine`、投稿者をフォローしているか `is_following` が付く。`?scope=following` を付けると、フォローしている人の投稿だけ（自分の投稿は入らない）。それ以外の `scope` は 400 |
 | `POST` | `/posts` | 必要 | 投稿の作成（`content`）。投稿者はトークンのユーザーになる |
 | `GET` | `/posts/{id}` | 必要 | 投稿の詳細。なければ 404 |
 | `PUT` | `/posts/{id}` | 必要 | 投稿の更新（`content`）。投稿者本人でなければ 403 |
 | `DELETE` | `/posts/{id}` | 必要 | 投稿の削除。投稿者本人でなければ 403 |
+| `PUT` | `/users/{id}/follow` | 必要 | ユーザーをフォローする。`204 No Content`。すでにフォローしていても成功する。自分自身は 400、いないユーザーは 404 |
+| `DELETE` | `/users/{id}/follow` | 必要 | フォローを外す。`204 No Content`。フォローしていなくても成功する。いないユーザーは 404 |
 
 ### 認証の仕組み
 
@@ -240,7 +246,11 @@ npm run preview     # ビルドしたものを確認する（ポートは 5174�
 
 ## CI
 
-`.github/workflows/test.yml` が、`develop`・`main` への PR のうち、Go のコード・`go.mod`・`go.sum`・`db/init/`・このワークフローを変えたものについて、MySQL を立てて `gofmt` の確認・`go vet`・`go test -race ./...` を実行する。フロントエンドは対象にしていない。CI では `repository` のテストをスキップせず、DB の設定がなければ失敗する。デプロイは行わない。
+`.github/workflows/test.yml` が、`develop`・`main` への PR のうち、Go のコード・`go.mod`・`go.sum`・`db/init/`・このワークフローを変えたものについて、MySQL を立てて `gofmt` の確認・`go vet`・`go test -race ./...` を実行する。CI では `repository` のテストをスキップせず、DB の設定がなければ失敗する。
+
+`.github/workflows/frontend.yml` が、`develop`・`main` への PR のうち、`frontend/`・このワークフローを変えたものについて、Node.js 22 で `npm ci` と `npm run build`（型チェックを含む）を実行する。
+
+どちらもデプロイは行わない。
 
 ## ライセンス
 

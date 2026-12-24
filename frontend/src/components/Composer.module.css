@@ -2,16 +2,14 @@
   display: flex;
   gap: 14px;
   padding: 18px 20px 14px;
-  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: box-shadow 0.15s;
 }
 
 .composer:focus-within {
-  border-color: var(--accent);
-  box-shadow: var(--focus);
+  box-shadow: var(--shadow-md), var(--focus);
 }
 
 .body {
@@ -23,9 +21,11 @@
   display: block;
   width: 100%;
   min-height: 56px;
-  padding: 8px 0;
+  padding: 10px 16px;
   border: none;
-  background: transparent;
+  border-radius: 20px;
+  background: var(--surface-2);
+  transition: background-color 0.15s;
   font-size: 17px;
   line-height: 1.6;
   resize: none;
@@ -34,6 +34,7 @@
 .textarea:focus {
   outline: none;
   box-shadow: none;
+  background: var(--surface-hover);
 }
 
 .textarea::placeholder {
@@ -45,8 +46,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
+  padding-top: 12px;
 }
 
 .hint {

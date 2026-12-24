@@ -64,7 +64,7 @@ func setup(t *testing.T) *Repository {
 	if testRepo == nil {
 		t.Skip("DB_HOST が設定されていない")
 	}
-	for _, table := range []string{"posts", "users"} {
+	for _, table := range []string{"follows", "posts", "users"} {
 		if _, err := testRepo.db.Exec("DELETE FROM " + table); err != nil {
 			t.Fatal(err)
 		}
@@ -184,7 +184,7 @@ func TestCreatePostAndSearch(t *testing.T) {
 	first := mustCreatePost(t, r, me.ID, "最初の投稿")
 	second := mustCreatePost(t, r, other.ID, "次の投稿")
 
-	posts, err := r.SearchPostAll(me.ID)
+	posts, err := r.SearchPostAll(me.ID, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestCreatePostAndSearch(t *testing.T) {
 
 func TestSearchPostAll_Empty(t *testing.T) {
 	r := setup(t)
-	posts, err := r.SearchPostAll(1)
+	posts, err := r.SearchPostAll(1, false)
 	// JSON で null ではなく [] になるよう、nil ではない空のスライス
 	if err != nil || posts == nil || len(posts) != 0 {
 		t.Errorf("SearchPostAll = %#v, %v, want 空のスライス", posts, err)
@@ -300,4 +300,123 @@ func TestUnicodeRoundTrip(t *testing.T) {
 	if err != nil || got.Content != "こんにちは🍣\n2行目" || got.AuthorName != "😀たろう" {
 		t.Errorf("SearchPost = %+v, %v", got, err)
 	}
+}
+
+func TestFollow(t *testing.T) {
+	r := setup(t)
+	me := mustCreateUser(t, r, "sub-1", "A")
+	other := mustCreateUser(t, r, "sub-2", "B")
+
+	// 2 回フォローしてもエラーにならず、1 件だけになる
+	for i := 0; i < 2; i++ {
+		if err := r.Follow(me.ID, other.ID); err != nil {
+			t.Fatalf("%d 回目: %v", i+1, err)
+		}
+	}
+	if n := countFollows(t, r); n != 1 {
+		t.Errorf("follows の件数 = %d, want 1", n)
+	}
+
+	if err := r.Unfollow(me.ID, other.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := countFollows(t, r); n != 0 {
+		t.Errorf("フォローを外した後の件数 = %d, want 0", n)
+	}
+	// フォローしていなくてもエラーにならない
+	if err := r.Unfollow(me.ID, other.ID); err != nil {
+		t.Errorf("フォローしていない: err = %v, want nil", err)
+	}
+}
+
+func TestFollow_RejectedByDB(t *testing.T) {
+	r := setup(t)
+	me := mustCreateUser(t, r, "sub-1", "A")
+
+	// API で弾く前提だが、DB の制約（CHECK・外部キー）でも拒否されること
+	if err := r.Follow(me.ID, me.ID); err == nil {
+		t.Error("自分自身をフォローできた")
+	}
+	if err := r.Follow(me.ID, me.ID+999); err == nil {
+		t.Error("いないユーザーをフォローできた")
+	}
+	if n := countFollows(t, r); n != 0 {
+		t.Errorf("follows の件数 = %d, want 0", n)
+	}
+}
+
+func TestSearchPostAll_Following(t *testing.T) {
+	r := setup(t)
+	me := mustCreateUser(t, r, "sub-1", "自分")
+	followee := mustCreateUser(t, r, "sub-2", "フォロー中")
+	stranger := mustCreateUser(t, r, "sub-3", "フォローしていない")
+	mustCreatePost(t, r, me.ID, "自分の投稿")
+	first := mustCreatePost(t, r, followee.ID, "フォロー中の人の投稿 1")
+	mustCreatePost(t, r, stranger.ID, "フォローしていない人の投稿")
+	second := mustCreatePost(t, r, followee.ID, "フォロー中の人の投稿 2")
+	if err := r.Follow(me.ID, followee.ID); err != nil {
+		t.Fatal(err)
+	}
+	// ほかの人のフォローは、自分のタイムラインに影響しない
+	if err := r.Follow(stranger.ID, me.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("フォロー中の人の投稿だけ（自分の投稿は入らない）", func(t *testing.T) {
+		posts, err := r.SearchPostAll(me.ID, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(posts) != 2 || posts[0].ID != second || posts[1].ID != first {
+			t.Fatalf("一覧 = %+v, want 投稿 %d, %d の順", posts, second, first)
+		}
+		for _, p := range posts {
+			if !p.IsFollowing || p.IsMine {
+				t.Errorf("posts[%d]: is_following = %v, is_mine = %v, want true, false", p.ID, p.IsFollowing, p.IsMine)
+			}
+		}
+	})
+
+	t.Run("すべての投稿に、フォローしているかが付く", func(t *testing.T) {
+		posts, err := r.SearchPostAll(me.ID, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(posts) != 4 {
+			t.Fatalf("件数 = %d, want 4", len(posts))
+		}
+		for _, p := range posts {
+			if want := p.UserID == followee.ID; p.IsFollowing != want {
+				t.Errorf("投稿 %q: is_following = %v, want %v", p.Content, p.IsFollowing, want)
+			}
+		}
+	})
+
+	t.Run("詳細にも付く", func(t *testing.T) {
+		got, err := r.SearchPost(first, me.ID)
+		if err != nil || !got.IsFollowing {
+			t.Errorf("SearchPost = %+v, %v, want is_following = true", got, err)
+		}
+	})
+}
+
+func TestUserExists(t *testing.T) {
+	r := setup(t)
+	u := mustCreateUser(t, r, "sub-1", "A")
+
+	if ok, err := r.UserExists(u.ID); err != nil || !ok {
+		t.Errorf("いるユーザー: %v, %v, want true", ok, err)
+	}
+	if ok, err := r.UserExists(u.ID + 1); err != nil || ok {
+		t.Errorf("いないユーザー: %v, %v, want false", ok, err)
+	}
+}
+
+func countFollows(t *testing.T, r *Repository) int {
+	t.Helper()
+	var n int
+	if err := r.db.QueryRow("SELECT COUNT(*) FROM follows").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

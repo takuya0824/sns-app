@@ -26,6 +26,7 @@ type fakeStore struct {
 	nextUserID int
 	posts      map[int]model.Post
 	nextPostID int
+	follows    map[[2]int]bool // {follower_id, followee_id}
 	fail       map[string]error
 
 	signedOut  []string // RecordSignOut に渡された sub
@@ -33,7 +34,7 @@ type fakeStore struct {
 }
 
 func newFakeStore() *fakeStore {
-	return &fakeStore{users: map[string]*model.User{}, posts: map[int]model.Post{}, fail: map[string]error{}}
+	return &fakeStore{users: map[string]*model.User{}, posts: map[int]model.Post{}, follows: map[[2]int]bool{}, fail: map[string]error{}}
 }
 
 func (f *fakeStore) addUser(sub, email, displayName string) *model.User {
@@ -103,6 +104,29 @@ func (f *fakeStore) RecordSignOut(sub string) error {
 	return nil
 }
 
+func (f *fakeStore) UserExists(id int) (bool, error) {
+	if err := f.fail["UserExists"]; err != nil {
+		return false, err
+	}
+	return f.userByID(id) != nil, nil
+}
+
+func (f *fakeStore) Follow(followerID, followeeID int) error {
+	if err := f.fail["Follow"]; err != nil {
+		return err
+	}
+	f.follows[[2]int{followerID, followeeID}] = true
+	return nil
+}
+
+func (f *fakeStore) Unfollow(followerID, followeeID int) error {
+	if err := f.fail["Unfollow"]; err != nil {
+		return err
+	}
+	delete(f.follows, [2]int{followerID, followeeID})
+	return nil
+}
+
 func (f *fakeStore) CreatePost(content string, userID int) (int, error) {
 	if err := f.fail["CreatePost"]; err != nil {
 		return 0, err
@@ -110,7 +134,7 @@ func (f *fakeStore) CreatePost(content string, userID int) (int, error) {
 	return f.addPost(userID, content).ID, nil
 }
 
-func (f *fakeStore) SearchPostAll(viewerID int) ([]model.Post, error) {
+func (f *fakeStore) SearchPostAll(viewerID int, followingOnly bool) ([]model.Post, error) {
 	f.lastViewer = viewerID
 	if err := f.fail["SearchPostAll"]; err != nil {
 		return nil, err
@@ -118,6 +142,10 @@ func (f *fakeStore) SearchPostAll(viewerID int) ([]model.Post, error) {
 	posts := make([]model.Post, 0, len(f.posts))
 	for _, p := range f.posts {
 		p.IsMine = p.UserID == viewerID
+		p.IsFollowing = f.follows[[2]int{viewerID, p.UserID}]
+		if followingOnly && !p.IsFollowing {
+			continue
+		}
 		posts = append(posts, p)
 	}
 	sort.Slice(posts, func(i, j int) bool { return posts[i].ID > posts[j].ID })
@@ -134,6 +162,7 @@ func (f *fakeStore) SearchPost(id int, viewerID int) (model.Post, error) {
 		return model.Post{}, repository.ErrNotFound
 	}
 	p.IsMine = p.UserID == viewerID
+	p.IsFollowing = f.follows[[2]int{viewerID, p.UserID}]
 	return p, nil
 }
 

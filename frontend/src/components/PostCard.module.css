@@ -2,17 +2,24 @@
   display: flex;
   gap: 14px;
   padding: 18px 20px;
-  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-lg);
   background: var(--surface);
-  transition: background-color 0.15s;
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow 0.2s, transform 0.2s;
+  animation: rise 0.35s ease-out;
 }
 
 .card:hover {
-  background: var(--surface-hover);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
 }
 
-.card:last-child {
-  border-bottom: none;
+/* 一覧に出るとき、下から浮かび上がる */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 
 .highlight {
@@ -22,6 +29,7 @@
 @keyframes flash {
   from {
     background: var(--accent-soft);
+    box-shadow: 0 0 0 2px #8b5cf6;
   }
 }
 
@@ -183,4 +191,10 @@
   to {
     background-position: -100% 0;
   }
+}
+
+/* フォローのボタン（他人の投稿のヘッダーの右端） */
+.follow {
+  flex-shrink: 0;
+  margin: -4px 0;
 }
