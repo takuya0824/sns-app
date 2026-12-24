@@ -67,7 +67,7 @@ sns-app/
 │       ├── lib/             # 日時の表示、パスワードの条件、文字数
 │       └── styles/global.css # 色・余白などのデザインの基本
 ├── infra/                   # Cognito のユーザープールを作る Terraform
-├── .github/workflows/       # CI（コードを変えた PR でテストを実行）
+├── .github/workflows/       # CI（コードを変えた PR でテスト・ビルドを実行）
 ├── compose.yaml             # ローカル開発用の MySQL
 ├── .env.example             # 環境変数サンプル
 └── docs/images/             # README の画像（アーキテクチャ構成図）
@@ -246,7 +246,11 @@ npm run preview     # ビルドしたものを確認する（ポートは 5174�
 
 ## CI
 
-`.github/workflows/test.yml` が、`develop`・`main` への PR のうち、Go のコード・`go.mod`・`go.sum`・`db/init/`・このワークフローを変えたものについて、MySQL を立てて `gofmt` の確認・`go vet`・`go test -race ./...` を実行する。フロントエンドは対象にしていない。CI では `repository` のテストをスキップせず、DB の設定がなければ失敗する。デプロイは行わない。
+`.github/workflows/test.yml` が、`develop`・`main` への PR のうち、Go のコード・`go.mod`・`go.sum`・`db/init/`・このワークフローを変えたものについて、MySQL を立てて `gofmt` の確認・`go vet`・`go test -race ./...` を実行する。CI では `repository` のテストをスキップせず、DB の設定がなければ失敗する。
+
+`.github/workflows/frontend.yml` が、`develop`・`main` への PR のうち、`frontend/`・このワークフローを変えたものについて、Node.js 22 で `npm ci` と `npm run build`（型チェックを含む）を実行する。
+
+どちらもデプロイは行わない。
 
 ## ライセンス
 
