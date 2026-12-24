@@ -7,10 +7,17 @@ import { EditProfilePage } from './pages/EditProfilePage';
 import { ProfilePage } from './pages/ProfilePage';
 import { TimelinePage } from './pages/TimelinePage';
 
-// ログインしていなければ、どの URL でもログイン画面を出す（ログインした後は、その URL の画面になる）
+// ログインしていなければ、URL を / にしてログイン画面を出す（期限切れなどでログアウトしたときも、前の画面の URL を残さない）
 function Screen() {
   const { session } = useAuth();
-  if (!session) return <AuthPage />;
+  if (!session) {
+    return (
+      <Routes>
+        <Route index element={<AuthPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    );
+  }
 
   return (
     <Routes>
