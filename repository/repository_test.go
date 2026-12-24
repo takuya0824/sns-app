@@ -142,14 +142,16 @@ func TestUpdateProfile(t *testing.T) {
 	u := mustCreateUser(t, r, "sub-1", "")
 	other := mustCreateUser(t, r, "sub-2", "B")
 
-	if err := r.UpdateProfile(u.ID, "じろう", "よろしく😀\n2行目"); err != nil {
+	fields := model.ProfileFields{DisplayName: "じろう", Bio: "よろしく😀\n2行目", AvatarKey: "users/1/avatar/a.png", CoverKey: "users/1/cover/c.jpg"}
+	if err := r.UpdateProfile(u.ID, fields); err != nil {
 		t.Fatal(err)
 	}
 
-	if got, _ := r.FindUserBySub("sub-1"); got.DisplayName != "じろう" || got.Bio != "よろしく😀\n2行目" {
-		t.Errorf("(display_name, bio) = (%q, %q), want (じろう, よろしく😀\\n2行目)", got.DisplayName, got.Bio)
+	got, _ := r.FindUserBySub("sub-1")
+	if (model.ProfileFields{DisplayName: got.DisplayName, Bio: got.Bio, AvatarKey: got.AvatarKey, CoverKey: got.CoverKey}) != fields {
+		t.Errorf("FindUserBySub = %+v, want %+v", got, fields)
 	}
-	if got, _ := r.FindUserBySub("sub-2"); got.DisplayName != other.DisplayName || got.Bio != "" {
+	if got, _ := r.FindUserBySub("sub-2"); got.DisplayName != other.DisplayName || got.Bio != "" || got.AvatarKey != "" {
 		t.Error("ほかのユーザーのプロフィールが変わった")
 	}
 }
@@ -158,7 +160,7 @@ func TestFindProfile(t *testing.T) {
 	r := setup(t)
 	me := mustCreateUser(t, r, "sub-1", "A")
 	other := mustCreateUser(t, r, "sub-2", "B")
-	if err := r.UpdateProfile(other.ID, "B", "こんにちは"); err != nil {
+	if err := r.UpdateProfile(other.ID, model.ProfileFields{DisplayName: "B", Bio: "こんにちは", AvatarKey: "a.png", CoverKey: "c.jpg"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -166,7 +168,7 @@ func TestFindProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := model.Profile{ID: other.ID, DisplayName: "B", Bio: "こんにちは", IsFollowing: false}
+	want := model.Profile{ID: other.ID, DisplayName: "B", Bio: "こんにちは", AvatarKey: "a.png", CoverKey: "c.jpg", IsFollowing: false}
 	if *got != want {
 		t.Errorf("FindProfile = %+v, want %+v", *got, want)
 	}
@@ -202,8 +204,19 @@ func TestSearchUserPosts(t *testing.T) {
 	if len(posts) != 2 || posts[0].ID != second || posts[1].ID != first {
 		t.Fatalf("投稿 = %+v, want その人の投稿だけを新しい順に", posts)
 	}
-	if posts[0].AuthorName != "B" || posts[0].IsMine {
-		t.Errorf("投稿 = %+v, want author_name=B, is_mine=false", posts[0])
+	if posts[0].AuthorName != "B" || posts[0].IsMine || posts[0].AuthorAvatarKey != "" {
+		t.Errorf("投稿 = %+v, want author_name=B, is_mine=false, author_avatar_key は空", posts[0])
+	}
+
+	// 投稿者のプロフィール画像のキーが付く
+	if err := r.UpdateProfile(other.ID, model.ProfileFields{DisplayName: "B", AvatarKey: "users/2/avatar/x.png"}); err != nil {
+		t.Fatal(err)
+	}
+	if posts, _ := r.SearchUserPosts(other.ID, me.ID); posts[0].AuthorAvatarKey != "users/2/avatar/x.png" {
+		t.Errorf("author_avatar_key = %q", posts[0].AuthorAvatarKey)
+	}
+	if post, _ := r.SearchPost(first, me.ID); post.AuthorAvatarKey != "users/2/avatar/x.png" {
+		t.Errorf("詳細の author_avatar_key = %q", post.AuthorAvatarKey)
 	}
 
 	// 自分の投稿は is_mine になる

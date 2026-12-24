@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"net/http"
 
 	"sns-app/model"
@@ -13,7 +14,7 @@ import (
 type UserStore interface {
 	FindUserBySub(sub string) (*model.User, error)
 	CreateUser(sub, email, displayName string) (*model.User, error)
-	UpdateProfile(userID int, displayName, bio string) error
+	UpdateProfile(userID int, p model.ProfileFields) error
 	FindProfile(id, viewerID int) (*model.Profile, error)
 	RecordSignOut(sub string) error
 	UserExists(id int) (bool, error)
@@ -42,15 +43,24 @@ type Auth interface {
 	GlobalSignOut(accessToken string) error
 }
 
-// API のハンドラー。DB と Cognito はインターフェースで受け取るので、テストでは偽物に差し替えられる
-type Handler struct {
-	users UserStore
-	posts PostStore
-	auth  Auth
+// 画像の保存先（auth.Storage が満たす）
+type Storage interface {
+	PresignUpload(ctx context.Context, key, contentType string) (url string, fields map[string]string, err error)
+	ImageURL(key string) string
+	Exists(ctx context.Context, key string) (bool, error)
+	Delete(ctx context.Context, key string) error
 }
 
-func New(users UserStore, posts PostStore, auth Auth) *Handler {
-	return &Handler{users: users, posts: posts, auth: auth}
+// API のハンドラー。DB・Cognito・S3 はインターフェースで受け取るので、テストでは偽物に差し替えられる
+type Handler struct {
+	users   UserStore
+	posts   PostStore
+	auth    Auth
+	storage Storage
+}
+
+func New(users UserStore, posts PostStore, auth Auth, storage Storage) *Handler {
+	return &Handler{users: users, posts: posts, auth: auth, storage: storage}
 }
 
 // ルーティング。allowedOrigin は GET・HEAD 以外で受け付けるフロントのオリジン
@@ -75,6 +85,7 @@ func (h *Handler) Router(allowedOrigin string) *gin.Engine {
 	r.DELETE("/users/:id/follow", h.Unfollow)
 	r.GET("/me", h.GetMe)
 	r.PUT("/me", h.UpdateMe)
+	r.POST("/uploads", h.CreateUpload)
 	return r
 }
 

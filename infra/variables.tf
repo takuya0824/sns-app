@@ -9,3 +9,9 @@ variable "region" {
   type        = string
   default     = "ap-northeast-1"
 }
+
+variable "allowed_origins" {
+  description = "画像をアップロードできるフロントのオリジン（.env の ALLOWED_ORIGIN と合わせる）"
+  type        = list(string)
+  default     = ["http://localhost:5174"]
+}

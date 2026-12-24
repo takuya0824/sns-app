@@ -1,5 +1,5 @@
 import { request } from './client';
-import type { LoginResponse, Me, Post, Profile, Scope } from './types';
+import type { ImageKind, LoginResponse, Me, Post, Profile, ProfileFields, Scope, Upload } from './types';
 
 // ---- 認証（ログイン不要）----
 
@@ -36,12 +36,40 @@ export function getMe(signal?: AbortSignal) {
   return request<Me>('/me', { signal });
 }
 
-// 表示名と自己紹介の両方を置き換える
-export function updateMe(displayName: string, bio: string) {
-  return request<Me>('/me', {
-    method: 'PUT',
-    body: { display_name: displayName, bio },
+// すべての項目を置き換える。画像のキーは、uploadImage で上げたものか今のもの
+export function updateMe(fields: ProfileFields) {
+  return request<Me>('/me', { method: 'PUT', body: fields });
+}
+
+// 今のプロフィールのうち、PUT /me で送る項目
+export function pickProfileFields(me: Me): ProfileFields {
+  return { display_name: me.display_name, bio: me.bio, avatar_key: me.avatar_key, cover_key: me.cover_key };
+}
+
+// ---- 画像（ログイン必須）----
+
+// 画像をブラウザから S3 に直接上げて、キーを返す。
+// API は S3 に上げるための署名付きのフォームを返すだけで、画像そのものは API を通らない
+export async function uploadImage(kind: ImageKind, file: File) {
+  const upload = await request<Upload>('/uploads', {
+    method: 'POST',
+    body: { kind, content_type: file.type },
   });
+
+  const form = new FormData();
+  for (const [name, value] of Object.entries(upload.fields)) form.append(name, value);
+  // S3 は file より後ろのフィールドを無視するので、最後に入れる
+  form.append('file', file);
+
+  let res: Response;
+  try {
+    res = await fetch(upload.url, { method: 'POST', body: form });
+  } catch {
+    throw new Error('画像をアップロードできませんでした');
+  }
+  // 大きさ・種類が署名の条件に合わないと、S3 が 403 などを返す
+  if (!res.ok) throw new Error('画像をアップロードできませんでした');
+  return upload.key;
 }
 
 // ---- 投稿（ログイン必須）----

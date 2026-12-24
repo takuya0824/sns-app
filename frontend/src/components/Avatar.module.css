@@ -7,6 +7,13 @@
   font-weight: 700;
   line-height: 1;
   user-select: none;
+  object-fit: cover;
+}
+
+/* 読み込み中と、画像をダウンロードしている間の色 */
+.blank,
+img.avatar {
+  background: var(--surface-2);
 }
 
 /* 面の色の隙間を挟んで、強調の色の輪を描く */

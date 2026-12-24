@@ -13,7 +13,11 @@ type User struct {
 	Email       string     `json:"email"`
 	DisplayName string     `json:"display_name"` // 未設定なら空
 	Bio         string     `json:"bio"`          // 自己紹介。未設定なら空
-	SignedOutAt *time.Time `json:"-"`            // 最後にログアウトした日時。これ以前に発行されたトークンは使えない
+	AvatarKey   string     `json:"avatar_key"`   // プロフィール画像の S3 のキー（空なら画像なし）。PUT /me で送り返す
+	CoverKey    string     `json:"cover_key"`    // カバー画像の S3 のキー
+	AvatarURL   string     `json:"avatar_url"`   // 表示用の URL（handler がキーから作る）
+	CoverURL    string     `json:"cover_url"`
+	SignedOutAt *time.Time `json:"-"` // 最後にログアウトした日時。これ以前に発行されたトークンは使えない
 }
 
 // 表示名の最大文字数（users.display_name の VARCHAR(30) と合わせる）
@@ -41,4 +45,16 @@ type Profile struct {
 	DisplayName string `json:"display_name"`
 	Bio         string `json:"bio"`
 	IsFollowing bool   `json:"is_following"` // リクエストしたユーザーがフォローしているか
+	AvatarKey   string `json:"-"`            // S3 のキーは他人には出さず、URL だけを出す
+	CoverKey    string `json:"-"`
+	AvatarURL   string `json:"avatar_url"`
+	CoverURL    string `json:"cover_url"`
+}
+
+// PUT /me で変えるもの（すべてを置き換える）
+type ProfileFields struct {
+	DisplayName string
+	Bio         string
+	AvatarKey   string
+	CoverKey    string
 }

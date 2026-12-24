@@ -7,6 +7,17 @@ export const MAX_DISPLAY_NAME_LENGTH = 30;
 // 自己紹介の最大文字数（Go の model.MaxBioLength と同じ）
 export const MAX_BIO_LENGTH = 160;
 
+// 上げられる画像（Go の handler の imageExtensions・util.MaxImageSize と同じ。大きさは S3 も署名の条件で確かめる）
+export const IMAGE_TYPES = ['image/jpeg', 'image/png'];
+export const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+
+// 上げられない画像なら、その理由を返す
+export function imageError(file: File) {
+  if (!IMAGE_TYPES.includes(file.type)) return 'JPEG か PNG の画像を選んでください';
+  if (file.size > MAX_IMAGE_SIZE) return '5MB 以下の画像を選んでください';
+  return null;
+}
+
 // 表示名が未設定のときに出す名前
 export const UNNAMED_USER = '名前未設定';
 

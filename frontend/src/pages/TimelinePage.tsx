@@ -33,7 +33,7 @@ export function TimelinePage({ scope }: { scope: Scope }) {
 
   return (
     <>
-      <Composer userId={me?.id ?? 0} name={myName} onPosted={handlePosted} />
+      <Composer userId={me?.id ?? 0} name={myName} avatarUrl={me?.avatar_url} loading={!me} onPosted={handlePosted} />
       <PostList
         title={scope === 'following' ? 'フォロー中の人の投稿' : 'すべての投稿'}
         list={list}

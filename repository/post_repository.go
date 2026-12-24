@@ -8,16 +8,16 @@ import (
 	"sns-app/model"
 )
 
-// 投稿と投稿者の表示名を取得する SELECT
+// 投稿と、投稿者の表示名・プロフィール画像のキーを取得する SELECT
 const selectPost = `
-SELECT p.id, p.content, p.user_id, u.display_name, p.created_at, p.updated_at
+SELECT p.id, p.content, p.user_id, u.display_name, u.avatar_key, p.created_at, p.updated_at
 FROM posts p
 JOIN users u ON u.id = p.user_id`
 
 // 1 行を Post に読み込む（*sql.Row と *sql.Rows のどちらでも使う）
 func scanPost(row interface{ Scan(...any) error }, viewerID int) (model.Post, error) {
 	var post model.Post
-	err := row.Scan(&post.ID, &post.Content, &post.UserID, &post.AuthorName, &post.CreatedAt, &post.UpdatedAt)
+	err := row.Scan(&post.ID, &post.Content, &post.UserID, &post.AuthorName, &post.AuthorAvatarKey, &post.CreatedAt, &post.UpdatedAt)
 	post.IsMine = post.UserID == viewerID
 	return post, err
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { updateMe } from '../api/endpoints';
+import { pickProfileFields, updateMe } from '../api/endpoints';
 import type { Me } from '../api/types';
 import { countChars, isValidDisplayName, MAX_DISPLAY_NAME_LENGTH } from '../lib/limits';
 import { Button } from './Button';
@@ -34,8 +34,8 @@ export function DisplayNameDialog({ me, onSaved }: Props) {
     }
     setBusy(true);
     try {
-      // 自己紹介は今の値のまま送る（PUT /me は両方を置き換える）
-      const updated = await updateMe(value.trim(), me.bio);
+      // 表示名のほかは今の値のまま送る（PUT /me はすべてを置き換える）
+      const updated = await updateMe({ ...pickProfileFields(me), display_name: value.trim() });
       onSaved(updated);
       toast.success('表示名を保存しました');
     } catch (err) {
