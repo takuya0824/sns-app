@@ -1,0 +1,121 @@
+/* プロフィールのカード */
+.card {
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  animation: rise 0.35s ease-out;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* 上の帯 */
+.banner {
+  display: block;
+  width: 100%;
+  height: 200px;
+  object-fit: cover;
+  background: var(--surface-2);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 24px 24px;
+  text-align: center;
+}
+
+/* アバター（帯の下端に半分重ねる。面の色の縁を付ける） */
+.avatar {
+  display: flex;
+  margin-top: -60px;
+  border: 4px solid var(--surface);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.2);
+}
+
+.actions {
+  margin-top: 16px;
+}
+
+.card > .body:only-child {
+  padding-top: 22px;
+}
+
+.name {
+  margin: 12px 0 0;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.bio {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.noBio {
+  margin: 6px 0 0;
+  color: var(--text-subtle);
+  font-size: 14px;
+}
+
+/* 「プロフィールを編集」（強調の色で塗り、ホバーで少し浮かせる） */
+.editLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 42px;
+  padding: 0 24px;
+  border-radius: 999px;
+  background: var(--accent-gradient);
+  box-shadow: var(--accent-glow);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s,
+    filter 0.15s;
+}
+
+.editLink:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(99, 102, 241, 0.4);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.back:hover {
+  text-decoration: underline;
+}
+
+.skeleton {
+  display: block;
+  width: 40%;
+  height: 18px;
+  margin-top: 16px;
+  align-self: center;
+  border-radius: 6px;
+  background: var(--surface-2);
+}

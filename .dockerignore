@@ -1,0 +1,9 @@
+# イメージのビルドに要るものだけを送る（.env やフロントエンドなどを入れない）
+*
+!go.mod
+!go.sum
+!main.go
+!handler/
+!model/
+!repository/
+!util/

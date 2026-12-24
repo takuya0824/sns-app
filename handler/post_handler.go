@@ -12,23 +12,29 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// 投稿の作成・更新で受け取る本文
+// 投稿の作成・更新で受け取る本文。画像は作成のときだけ受け取る（更新では変えない）
 type postRequest struct {
-	Content string `json:"content"`
+	Content  string `json:"content"`
+	ImageKey string `json:"image_key"`
 }
 
-func decodeContent(c *gin.Context) (string, bool) {
+func decodePost(c *gin.Context) (postRequest, bool) {
 	var req postRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.String(http.StatusBadRequest, "リクエストの形式が不正です")
-		return "", false
+		return req, false
 	}
-	content := strings.TrimSpace(req.Content)
-	if content == "" {
-		c.String(http.StatusBadRequest, "投稿の内容を入力してください")
-		return "", false
+	req.Content = strings.TrimSpace(req.Content)
+	return req, true
+}
+
+// 本文と画像のどちらもない投稿は受け付けない。だめなら 400 を書いて false を返す
+func requireContent(c *gin.Context, content, imageKey string) bool {
+	if content == "" && imageKey == "" {
+		c.String(http.StatusBadRequest, "投稿の内容を入力するか、画像を選んでください")
+		return false
 	}
-	return content, true
+	return true
 }
 
 // パスの投稿 ID を読む。数字でなければ 404 を書いて false を返す
@@ -41,22 +47,22 @@ func postID(c *gin.Context) (int, bool) {
 	return id, true
 }
 
-// 投稿者本人かを確かめる。投稿がなければ 404、本人でなければ 403 を書いて false を返す
-func (h *Handler) authorizeOwner(c *gin.Context, postID int, user *model.User) bool {
-	ownerID, err := h.posts.FindPostOwner(postID)
+// 投稿者本人かを確かめ、投稿の画像のキーを返す。投稿がなければ 404、本人でなければ 403 を書いて false を返す
+func (h *Handler) authorizeOwner(c *gin.Context, postID int, user *model.User) (imageKey string, ok bool) {
+	ownerID, imageKey, err := h.posts.FindPostOwner(postID)
 	if errors.Is(err, repository.ErrNotFound) {
 		c.String(http.StatusNotFound, "投稿が見つかりません")
-		return false
+		return "", false
 	}
 	if err != nil {
 		c.String(http.StatusInternalServerError, "投稿の取得に失敗しました")
-		return false
+		return "", false
 	}
 	if ownerID != user.ID {
 		c.String(http.StatusForbidden, "この投稿を変更する権限がありません")
-		return false
+		return "", false
 	}
-	return true
+	return imageKey, true
 }
 
 // POST /posts — 投稿を作成する
@@ -66,13 +72,17 @@ func (h *Handler) CreatePost(c *gin.Context) {
 		return
 	}
 
-	content, ok := decodeContent(c)
-	if !ok {
+	req, ok := decodePost(c)
+	if !ok || !requireContent(c, req.Content, req.ImageKey) {
+		return
+	}
+	// 画像は、自分の users/{id}/post/ にアップロードしたものだけ
+	if !h.checkImageKey(c, user.ID, "post", req.ImageKey, "") {
 		return
 	}
 
 	// 投稿者はリクエストの本文ではなく、トークンから決める
-	id, err := h.posts.CreatePost(content, user.ID)
+	id, err := h.posts.CreatePost(req.Content, req.ImageKey, user.ID)
 	if err != nil {
 		c.String(http.StatusInternalServerError, "投稿データの登録に失敗しました")
 		return
@@ -107,6 +117,7 @@ func (h *Handler) IndexPosts(c *gin.Context) {
 		return
 	}
 
+	h.withPostURLs(posts)
 	c.JSON(http.StatusOK, posts)
 }
 
@@ -133,6 +144,7 @@ func (h *Handler) ShowPost(c *gin.Context) {
 		return
 	}
 
+	h.withPostURL(&post)
 	c.JSON(http.StatusOK, post)
 }
 
@@ -149,15 +161,17 @@ func (h *Handler) UpdatePost(c *gin.Context) {
 		return
 	}
 
-	content, ok := decodeContent(c)
+	req, ok := decodePost(c)
 	if !ok {
 		return
 	}
-	if !h.authorizeOwner(c, id, user) {
+	imageKey, ok := h.authorizeOwner(c, id, user)
+	// 画像のある投稿だけ、本文を空にできる
+	if !ok || !requireContent(c, req.Content, imageKey) {
 		return
 	}
 
-	if err := h.posts.UpdatePost(id, content); err != nil {
+	if err := h.posts.UpdatePost(id, req.Content); err != nil {
 		c.String(http.StatusInternalServerError, "更新処理に失敗しました")
 		return
 	}
@@ -180,7 +194,8 @@ func (h *Handler) DeletePost(c *gin.Context) {
 		return
 	}
 
-	if !h.authorizeOwner(c, id, user) {
+	imageKey, ok := h.authorizeOwner(c, id, user)
+	if !ok {
 		return
 	}
 
@@ -188,6 +203,7 @@ func (h *Handler) DeletePost(c *gin.Context) {
 		c.String(http.StatusInternalServerError, "削除処理に失敗しました")
 		return
 	}
+	h.deleteImage(c, imageKey)
 
 	c.JSON(http.StatusOK, gin.H{
 		"message": "削除が成功しました",

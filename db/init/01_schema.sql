@@ -7,6 +7,10 @@ CREATE TABLE IF NOT EXISTS users (
   cognito_sub  VARCHAR(64)  NOT NULL,
   email        VARCHAR(255) NOT NULL,
   display_name VARCHAR(30)  NOT NULL DEFAULT '',
+  bio          VARCHAR(160) NOT NULL DEFAULT '', -- 自己紹介
+  -- プロフィール画像・カバー画像の S3 のキー（空なら画像なし）
+  avatar_key   VARCHAR(255) NOT NULL DEFAULT '',
+  cover_key    VARCHAR(255) NOT NULL DEFAULT '',
   -- 最後にログアウトした日時。これ以前に発行されたトークンは API が拒否する
   signed_out_at DATETIME    NULL DEFAULT NULL,
   created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -19,6 +23,7 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS posts (
   id         INT      NOT NULL AUTO_INCREMENT,
   content    TEXT     NOT NULL,
+  image_key  VARCHAR(255) NOT NULL DEFAULT '',
   user_id    INT      NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

@@ -42,6 +42,14 @@
   border-color: var(--danger);
 }
 
+.textarea {
+  height: auto;
+  min-height: 112px;
+  padding: 10px 14px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
 .withAction {
   padding-right: 44px;
 }

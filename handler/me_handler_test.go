@@ -20,7 +20,7 @@ func TestCurrentUser_ExistingUser(t *testing.T) {
 	assertStatus(t, rec, http.StatusOK)
 	var got map[string]any
 	decodeJSON(t, rec, &got)
-	want := map[string]any{"id": float64(u.ID), "email": "a@example.com", "display_name": "たろう"}
+	want := map[string]any{"id": float64(u.ID), "email": "a@example.com", "display_name": "たろう", "bio": "", "avatar_key": "", "cover_key": "", "avatar_url": "", "cover_url": ""}
 	if len(got) != len(want) {
 		// cognito_sub や signed_out_at を外に出していないこと
 		t.Errorf("JSON の項目 = %v, want %v", got, want)
@@ -150,29 +150,34 @@ func TestUpdateMe(t *testing.T) {
 		body     string
 		want     int
 		wantName string // 変更後の表示名（変わらないなら "元の名前"）
+		wantBio  string // 変更後の自己紹介（変わらないなら "元の自己紹介"）
 	}{
-		{"前後の空白を除いて変更する", `{"display_name":"  じろう  "}`, http.StatusOK, "じろう"},
-		{"30文字ちょうど", `{"display_name":"` + strings.Repeat("あ", 30) + `"}`, http.StatusOK, strings.Repeat("あ", 30)},
-		{"31文字", `{"display_name":"` + strings.Repeat("あ", 31) + `"}`, http.StatusBadRequest, "元の名前"},
-		{"空白だけ", `{"display_name":"   "}`, http.StatusBadRequest, "元の名前"},
-		{"項目がない", `{}`, http.StatusBadRequest, "元の名前"},
-		{"JSON でない", `display_name=x`, http.StatusBadRequest, "元の名前"},
+		{"前後の空白を除いて変更する", `{"display_name":"  じろう  ","bio":"  よろしく  "}`, http.StatusOK, "じろう", "よろしく"},
+		{"bio を省くと空になる", `{"display_name":"じろう"}`, http.StatusOK, "じろう", ""},
+		{"30文字ちょうど", `{"display_name":"` + strings.Repeat("あ", 30) + `"}`, http.StatusOK, strings.Repeat("あ", 30), ""},
+		{"31文字", `{"display_name":"` + strings.Repeat("あ", 31) + `"}`, http.StatusBadRequest, "元の名前", "元の自己紹介"},
+		{"空白だけ", `{"display_name":"   "}`, http.StatusBadRequest, "元の名前", "元の自己紹介"},
+		{"自己紹介が160文字ちょうど", `{"display_name":"A","bio":"` + strings.Repeat("あ", 160) + `"}`, http.StatusOK, "A", strings.Repeat("あ", 160)},
+		{"自己紹介が161文字", `{"display_name":"A","bio":"` + strings.Repeat("あ", 161) + `"}`, http.StatusBadRequest, "元の名前", "元の自己紹介"},
+		{"項目がない", `{}`, http.StatusBadRequest, "元の名前", "元の自己紹介"},
+		{"JSON でない", `display_name=x`, http.StatusBadRequest, "元の名前", "元の自己紹介"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := newTestServer(t)
 			u, token := s.login("sub-1", "a@example.com", "元の名前")
+			u.Bio = "元の自己紹介"
 
 			rec := s.do(http.MethodPut, "/me", tt.body, withCookie(token))
 
 			assertStatus(t, rec, tt.want)
-			if got := s.store.users["sub-1"].DisplayName; got != tt.wantName {
-				t.Errorf("display_name = %q, want %q", got, tt.wantName)
+			if got := s.store.users["sub-1"]; got.DisplayName != tt.wantName || got.Bio != tt.wantBio {
+				t.Errorf("(display_name, bio) = (%q, %q), want (%q, %q)", got.DisplayName, got.Bio, tt.wantName, tt.wantBio)
 			}
 			if tt.want == http.StatusOK {
 				var got map[string]any
 				decodeJSON(t, rec, &got)
-				if got["display_name"] != tt.wantName || got["id"] != float64(u.ID) {
+				if got["display_name"] != tt.wantName || got["bio"] != tt.wantBio || got["id"] != float64(u.ID) {
 					t.Errorf("レスポンス = %v", got)
 				}
 			}
@@ -183,7 +188,7 @@ func TestUpdateMe(t *testing.T) {
 func TestUpdateMe_StoreError(t *testing.T) {
 	s := newTestServer(t)
 	_, token := s.login("sub-1", "a@example.com", "A")
-	s.store.fail["UpdateDisplayName"] = errFake
+	s.store.fail["UpdateProfile"] = errFake
 
 	rec := s.do(http.MethodPut, "/me", `{"display_name":"B"}`, withCookie(token))
 	assertStatus(t, rec, http.StatusInternalServerError)

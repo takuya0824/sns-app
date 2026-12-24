@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { followUser, unfollowUser, updatePost } from '../api/endpoints';
+import { Link } from 'react-router';
+import { updatePost } from '../api/endpoints';
 import type { Post } from '../api/types';
 import { useAutosize } from '../hooks/useAutosize';
 import { countChars, MAX_POST_LENGTH, UNNAMED_USER } from '../lib/limits';
@@ -17,24 +18,25 @@ type Props = {
   highlighted?: boolean;
   onUpdated: (post: Post) => void;
   onRequestDelete: (post: Post) => void;
-  onFollowChange: (userId: number, following: boolean) => void;
 };
 
-export function PostCard({ post, now, highlighted, onUpdated, onRequestDelete, onFollowChange }: Props) {
+export function PostCard({ post, now, highlighted, onUpdated, onRequestDelete }: Props) {
   const toast = useToast();
   const [menuOpen, setMenuOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(post.content);
   const [saving, setSaving] = useState(false);
-  const [followBusy, setFollowBusy] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   useAutosize(textareaRef, draft);
 
   const userName = post.author_name || UNNAMED_USER;
+  const profilePath = `/profile/${post.user_id}`;
   const edited = post.updated_at !== post.created_at;
   const draftCount = countChars(draft);
-  const canSave = draft.trim().length > 0 && draftCount <= MAX_POST_LENGTH && draft.trim() !== post.content && !saving;
+  // 画像のある投稿は、本文を空にしてもよい
+  const canSave =
+    (draft.trim().length > 0 || post.image_url !== '') && draftCount <= MAX_POST_LENGTH && draft.trim() !== post.content && !saving;
 
   // メニューの外をクリック、または Esc で閉じる
   useEffect(() => {
@@ -89,20 +91,6 @@ export function PostCard({ post, now, highlighted, onUpdated, onRequestDelete, o
     }
   };
 
-  const toggleFollow = async () => {
-    const following = !post.is_following;
-    setFollowBusy(true);
-    try {
-      await (following ? followUser(post.user_id) : unfollowUser(post.user_id));
-      onFollowChange(post.user_id, following);
-      toast.success(following ? `${userName} さんをフォローしました` : `${userName} さんのフォローを外しました`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'フォローを変更できませんでした');
-    } finally {
-      setFollowBusy(false);
-    }
-  };
-
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -115,10 +103,15 @@ export function PostCard({ post, now, highlighted, onUpdated, onRequestDelete, o
 
   return (
     <article className={`${styles.card} ${highlighted ? styles.highlight : ''}`} aria-label={`${userName} の投稿`}>
-      <Avatar seed={post.user_id} label={userName} />
+      {/* アバターと名前を押すと、投稿者のプロフィールへ移る（アバターは名前と同じリンクなので、読み上げとタブ移動からは外す） */}
+      <Link to={profilePath} className={styles.avatarLink} tabIndex={-1} aria-hidden="true">
+        <Avatar src={post.author_avatar_url} />
+      </Link>
       <div className={styles.body}>
         <header className={styles.header}>
-          <span className={styles.name}>{userName}</span>
+          <Link to={profilePath} className={styles.name}>
+            {userName}
+          </Link>
           {post.is_mine && <span className={styles.you}>あなた</span>}
           <span className={styles.meta}>
             <time dateTime={post.created_at} title={absoluteTime(post.created_at)}>
@@ -131,19 +124,6 @@ export function PostCard({ post, now, highlighted, onUpdated, onRequestDelete, o
             )}
           </span>
 
-          {/* フォローできるのは他人の投稿だけ */}
-          {!post.is_mine && (
-            <Button
-              size="sm"
-              variant={post.is_following ? 'secondary' : 'primary'}
-              aria-pressed={post.is_following}
-              onClick={toggleFollow}
-              loading={followBusy}
-              className={styles.follow}
-            >
-              {post.is_following ? 'フォロー中' : 'フォロー'}
-            </Button>
-          )}
 
           {/* 編集・削除できるのは自分の投稿だけ */}
           {post.is_mine && !editing && (
@@ -205,8 +185,9 @@ export function PostCard({ post, now, highlighted, onUpdated, onRequestDelete, o
             </div>
           </div>
         ) : (
-          <p className={styles.content}>{post.content}</p>
+          post.content && <p className={styles.content}>{post.content}</p>
         )}
+        {post.image_url && <img className={styles.image} src={post.image_url} alt="" loading="lazy" />}
       </div>
     </article>
   );

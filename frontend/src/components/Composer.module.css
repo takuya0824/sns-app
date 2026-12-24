@@ -49,9 +49,44 @@
   padding-top: 12px;
 }
 
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .hint {
   color: var(--text-subtle);
   font-size: 12.5px;
+}
+
+/* 添える画像のプレビュー（右上に外すボタン） */
+.preview {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 12px;
+}
+
+.preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: var(--radius);
+  object-fit: contain;
+  background: var(--surface-2);
+}
+
+.removeImage {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: rgba(15, 23, 42, 0.6);
+  color: #fff;
+}
+
+.removeImage:hover:not(:disabled) {
+  background: rgba(15, 23, 42, 0.8);
 }
 
 .actions {
@@ -66,6 +101,6 @@
   }
 
   .footer {
-    justify-content: flex-end;
+    justify-content: space-between;
   }
 }

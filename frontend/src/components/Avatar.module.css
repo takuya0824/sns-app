@@ -1,12 +1,10 @@
+/* 読み込み中と、画像をダウンロードしている間は無地 */
 .avatar {
   display: inline-grid;
-  place-items: center;
   flex-shrink: 0;
   border-radius: 50%;
-  color: #fff;
-  font-weight: 700;
-  line-height: 1;
-  user-select: none;
+  background: var(--surface-2);
+  object-fit: cover;
 }
 
 /* 面の色の隙間を挟んで、強調の色の輪を描く */

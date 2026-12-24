@@ -27,6 +27,8 @@
   font-size: 19px;
   font-weight: 800;
   letter-spacing: -0.01em;
+  color: inherit;
+  text-decoration: none;
 }
 
 .brand span {
@@ -65,14 +67,12 @@
   overflow: hidden;
 }
 
-/* カードの上の帯 */
+/* カードの上の帯（カバー画像を読み込むまでは無地） */
 .profile::before {
   position: absolute;
   inset: 0 0 auto;
   height: 52px;
-  background:
-    radial-gradient(circle at 85% 0%, rgba(236, 72, 153, 0.45), transparent 55%),
-    var(--accent-gradient);
+  background: var(--surface-2);
   content: '';
 }
 
@@ -80,8 +80,34 @@
   position: relative;
 }
 
-.profile > :first-child {
+/* カードの上の帯のカバー画像（帯と同じ位置・大きさで、帯の上に重ねる） */
+.profile > .cover {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 52px;
+  object-fit: cover;
+  background: var(--surface-2);
+}
+
+/* 押すと自分のプロフィールへ移る部分（アバター・名前・メールアドレス） */
+.profileLink {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  text-decoration: none;
+}
+
+.profileLink > :first-child {
   margin-top: -28px;
+}
+
+.profileLink:hover .profileName {
+  color: var(--accent);
 }
 
 .profileText {
@@ -107,15 +133,13 @@
   font-size: 13px;
 }
 
-.profileActions {
+.logout {
   position: absolute;
   top: 60px;
   right: 10px;
-  display: flex;
-  gap: 2px;
 }
 
-/* すべて / フォロー中 */
+/* すべて / フォロー中（NavLink。今の画面のリンクに aria-current="page" が付く） */
 .tabs {
   display: grid;
   gap: 4px;
@@ -134,6 +158,7 @@
   font-size: 15px;
   font-weight: 700;
   text-align: left;
+  text-decoration: none;
   transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
 }
 
@@ -142,113 +167,21 @@
   color: var(--text);
 }
 
-.tab[aria-selected='true'] {
+.tab[aria-current='page'] {
   background: var(--surface);
   box-shadow: var(--shadow-sm);
   color: var(--accent);
 }
 
-.tab[aria-selected='true'] svg {
+.tab[aria-current='page'] svg {
   color: #8b5cf6;
-}
-
-.tabLabel {
-  flex: 1;
-}
-
-.count {
-  padding: 0 8px;
-  border-radius: 999px;
-  background: var(--accent-gradient);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 20px;
 }
 
 .main {
   min-width: 0;
 }
 
-.feed {
-  margin-top: 28px;
-}
-
-.feedHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-  padding: 0 4px;
-}
-
-.feedTitle {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 800;
-}
-
-.spinning svg {
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.list {
-  display: grid;
-  gap: 12px;
-}
-
-/* 空・エラーの表示 */
-.state {
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 56px 24px;
-  text-align: center;
-}
-
-.stateIcon {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  margin-bottom: 14px;
-  border-radius: 50%;
-  background: var(--accent-gradient);
-  box-shadow: var(--accent-glow);
-  color: #fff;
-}
-
-.stateError {
-  box-shadow: none;
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-.stateTitle {
-  margin: 0;
-  font-weight: 700;
-}
-
-.stateText {
-  margin: 4px 0 20px;
-  color: var(--text-muted);
-  font-size: 14px;
-}
-
-.state .stateText:last-child {
-  margin-bottom: 0;
-}
-
-/* 狭い画面: 1 列にして、左の列の中身を投稿欄の上に横に並べる */
+/* 狭い画面: 1 列にして、左の列の中身を本文の上に横に並べる */
 @media (max-width: 959px) {
   .headerInner {
     max-width: 632px;
@@ -266,7 +199,7 @@
   }
 
   .profile {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     padding: 14px 14px 14px 16px;
   }
@@ -277,11 +210,21 @@
     height: auto;
   }
 
-  .profile > :first-child {
+  /* 狭い画面では帯が左の細い線になるので、カバー画像は出さない */
+  .profile > .cover {
+    display: none;
+  }
+
+  .profileLink {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .profileLink > :first-child {
     margin-top: 0;
   }
 
-  .profileActions {
+  .logout {
     position: static;
   }
 
@@ -296,14 +239,6 @@
     justify-content: center;
     height: 40px;
     font-size: 14px;
-  }
-
-  .tabLabel {
-    flex: none;
-  }
-
-  .feed {
-    margin-top: 20px;
   }
 }
 

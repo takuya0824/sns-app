@@ -17,3 +17,4 @@ output "client_secret" {
 output "jwks_url" {
   value = "https://cognito-idp.${var.region}.amazonaws.com/${aws_cognito_user_pool.this.id}/.well-known/jwks.json"
 }
+

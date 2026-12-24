@@ -1,8 +1,11 @@
 package main
 
 import (
+	"context"
 	"log"
 	"os"
+	// タイムゾーンのデータをバイナリに入れる（DSN の loc=Asia/Tokyo に要る。イメージに tzdata がなくても動くように）
+	_ "time/tzdata"
 
 	"sns-app/handler"
 	"sns-app/repository"
@@ -34,8 +37,13 @@ func main() {
 		log.Fatalf("Cognito の設定を読み込めません: %v", err)
 	}
 
+	storage, err := auth.NewStorage(context.Background(), os.Getenv("S3_BUCKET"), os.Getenv("MEDIA_URL"), os.Getenv("S3_ENDPOINT"))
+	if err != nil {
+		log.Fatalf("S3 の設定を読み込めません: %v", err)
+	}
+
 	repo := repository.New(db)
-	r := handler.New(repo, repo, authClient).Router(allowedOrigin)
+	r := handler.New(repo, repo, authClient, storage).Router(allowedOrigin)
 
 	apiport := os.Getenv("API_PORT")
 	log.Println("APIサーバを起動しました。ポート: " + apiport)

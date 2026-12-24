@@ -1,4 +1,4 @@
-// Cognito のユーザープール（infra/cognito.tf の password_policy）と同じ条件
+// Cognito のユーザープール（infra/cognito-local/cognito.tf の password_policy）と同じ条件
 export const PASSWORD_RULES = [
   { label: '8文字以上', test: (v: string) => v.length >= 8 },
   { label: '大文字を含む', test: (v: string) => /[A-Z]/.test(v) },

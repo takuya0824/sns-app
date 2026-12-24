@@ -1,6 +1,7 @@
 package util
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -11,10 +12,9 @@ import (
 	"time"
 
 	"github.com/MicahParks/keyfunc/v2"
-	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/aws/session"
-	"github.com/aws/aws-sdk-go/service/cognitoidentityprovider"
-	"github.com/aws/aws-sdk-go/service/cognitoidentityprovider/cognitoidentityprovideriface"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider"
+	"github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider/types"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -27,9 +27,18 @@ const AccessTokenCookie = "sns_app_access_token"
 // トークンがない・不正・期限切れのときに返すエラー
 var ErrUnauthorized = errors.New("unauthorized")
 
+// 使う Cognito の API（*cognitoidentityprovider.Client が満たす。テストでは偽物に差し替える）
+type cognitoAPI interface {
+	SignUp(ctx context.Context, in *cognitoidentityprovider.SignUpInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.SignUpOutput, error)
+	ConfirmSignUp(ctx context.Context, in *cognitoidentityprovider.ConfirmSignUpInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.ConfirmSignUpOutput, error)
+	InitiateAuth(ctx context.Context, in *cognitoidentityprovider.InitiateAuthInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.InitiateAuthOutput, error)
+	GetUser(ctx context.Context, in *cognitoidentityprovider.GetUserInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.GetUserOutput, error)
+	GlobalSignOut(ctx context.Context, in *cognitoidentityprovider.GlobalSignOutInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.GlobalSignOutOutput, error)
+}
+
 // Cognito の呼び出しと、アクセストークンの検証
 type Client struct {
-	cognito      cognitoidentityprovideriface.CognitoIdentityProviderAPI
+	cognito      cognitoAPI
 	clientID     string
 	clientSecret string
 	jwks         *keyfunc.JWKS // トークンの検証に使う公開鍵。keyfunc が裏で更新する
@@ -51,9 +60,9 @@ func New(clientID, clientSecret, jwksURL string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	sess := session.Must(session.NewSession(&aws.Config{Region: aws.String(region)}))
+	// 使う API はどれも、クライアントシークレットかアクセストークンで呼べるので、AWS の認証情報は渡さない
 	return &Client{
-		cognito:      cognitoidentityprovider.New(sess),
+		cognito:      cognitoidentityprovider.New(cognitoidentityprovider.Options{Region: region}),
 		clientID:     clientID,
 		clientSecret: clientSecret,
 		jwks:         jwks,
@@ -71,12 +80,12 @@ func (c *Client) secretHash(username string) string {
 // Cognitoに新規ユーザーを登録する
 // 表示名は Cognito の標準属性 name に入れておき、初めて API を使うときに users テーブルへ写す
 func (c *Client) Signup(email, password, displayName string) error {
-	_, err := c.cognito.SignUp(&cognitoidentityprovider.SignUpInput{
+	_, err := c.cognito.SignUp(context.Background(), &cognitoidentityprovider.SignUpInput{
 		ClientId:   aws.String(c.clientID),
 		Username:   aws.String(email),
 		Password:   aws.String(password),
 		SecretHash: aws.String(c.secretHash(email)),
-		UserAttributes: []*cognitoidentityprovider.AttributeType{
+		UserAttributes: []types.AttributeType{
 			{Name: aws.String("email"), Value: aws.String(email)},
 			{Name: aws.String("name"), Value: aws.String(displayName)},
 		},
@@ -86,7 +95,7 @@ func (c *Client) Signup(email, password, displayName string) error {
 
 // メールに送信された確認コードを使って、Cognitoでユーザーを有効化する
 func (c *Client) ConfirmCode(email, confirmationCode string) error {
-	_, err := c.cognito.ConfirmSignUp(&cognitoidentityprovider.ConfirmSignUpInput{
+	_, err := c.cognito.ConfirmSignUp(context.Background(), &cognitoidentityprovider.ConfirmSignUpInput{
 		ClientId:         aws.String(c.clientID),
 		Username:         aws.String(email),
 		ConfirmationCode: aws.String(confirmationCode),
@@ -97,29 +106,29 @@ func (c *Client) ConfirmCode(email, confirmationCode string) error {
 
 // メールアドレスとパスワードでログインし、アクセストークンとその有効期間（秒）を返す
 func (c *Client) Login(email, password string) (accessToken string, expiresIn int64, err error) {
-	resp, err := c.cognito.InitiateAuth(&cognitoidentityprovider.InitiateAuthInput{
-		AuthFlow: aws.String("USER_PASSWORD_AUTH"),
+	resp, err := c.cognito.InitiateAuth(context.Background(), &cognitoidentityprovider.InitiateAuthInput{
+		AuthFlow: types.AuthFlowTypeUserPasswordAuth,
 		ClientId: aws.String(c.clientID),
-		AuthParameters: map[string]*string{
-			"USERNAME":    aws.String(email),
-			"PASSWORD":    aws.String(password),
-			"SECRET_HASH": aws.String(c.secretHash(email)),
+		AuthParameters: map[string]string{
+			"USERNAME":    email,
+			"PASSWORD":    password,
+			"SECRET_HASH": c.secretHash(email),
 		},
 	})
 	if err != nil {
 		return "", 0, err
 	}
 	// MFA などの追加の確認（チャレンジ）を求められた場合はトークンが返らない
-	if resp.AuthenticationResult == nil || aws.StringValue(resp.AuthenticationResult.AccessToken) == "" {
+	if resp.AuthenticationResult == nil || aws.ToString(resp.AuthenticationResult.AccessToken) == "" {
 		return "", 0, errors.New("アクセストークンが返されませんでした")
 	}
-	return aws.StringValue(resp.AuthenticationResult.AccessToken), aws.Int64Value(resp.AuthenticationResult.ExpiresIn), nil
+	return aws.ToString(resp.AuthenticationResult.AccessToken), int64(resp.AuthenticationResult.ExpiresIn), nil
 }
 
 // アクセストークンを使って、Cognito からそのユーザーのメールアドレスと表示名（name 属性）を取得する
 // アクセストークンに aws.cognito.signin.user.admin のスコープがあるので呼べる
 func (c *Client) GetUserProfile(accessToken string) (email string, name string, err error) {
-	out, err := c.cognito.GetUser(&cognitoidentityprovider.GetUserInput{
+	out, err := c.cognito.GetUser(context.Background(), &cognitoidentityprovider.GetUserInput{
 		AccessToken: aws.String(accessToken),
 	})
 	if err != nil {
@@ -127,11 +136,11 @@ func (c *Client) GetUserProfile(accessToken string) (email string, name string, 
 	}
 
 	for _, attr := range out.UserAttributes {
-		switch aws.StringValue(attr.Name) {
+		switch aws.ToString(attr.Name) {
 		case "email":
-			email = aws.StringValue(attr.Value)
+			email = aws.ToString(attr.Value)
 		case "name":
-			name = aws.StringValue(attr.Value)
+			name = aws.ToString(attr.Value)
 		}
 	}
 	return email, name, nil
@@ -139,7 +148,7 @@ func (c *Client) GetUserProfile(accessToken string) (email string, name string, 
 
 // アクセストークンで、そのユーザーのすべてのセッション（トークン）を Cognito 側で取り消す
 func (c *Client) GlobalSignOut(accessToken string) error {
-	_, err := c.cognito.GlobalSignOut(&cognitoidentityprovider.GlobalSignOutInput{
+	_, err := c.cognito.GlobalSignOut(context.Background(), &cognitoidentityprovider.GlobalSignOutInput{
 		AccessToken: aws.String(accessToken),
 	})
 	return err

@@ -1,5 +1,8 @@
-# ローカル開発用 MySQL
-# 接続情報は同じディレクトリの .env（DB_PASSWORD / DB_NAME / DB_PORT）から読み込む
+# ローカル開発用の MySQL と S3（LocalStack）
+# MySQL の接続情報は同じディレクトリの .env（DB_PASSWORD / DB_NAME / DB_PORT）から読み込む
+# S3: http://localhost:4566（画像は http://localhost:4566/sns-app-images/<キー>）
+# 無料版の LocalStack はデータを保存しないので、止めるとアップロードした画像は消える。
+# 起動のたびに infra/localstack/init-s3.sh がバケットを作る
 services:
   db:
     image: mysql:8.4
@@ -19,6 +22,18 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  localstack:
+    image: localstack/localstack:4.14
+    container_name: sns-app-localstack
+    ports:
+      - "4566:4566"
+    environment:
+      SERVICES: s3
+      AWS_DEFAULT_REGION: ap-northeast-1
+    volumes:
+      - ./infra/localstack/init-s3.sh:/etc/localstack/init/ready.d/init-s3.sh:ro
+      - ./infra/localstack/s3-cors.json:/opt/sns-app/s3-cors.json:ro
 
 volumes:
   mysql_data:
