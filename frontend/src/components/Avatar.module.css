@@ -8,3 +8,10 @@
   line-height: 1;
   user-select: none;
 }
+
+/* 面の色の隙間を挟んで、強調の色の輪を描く */
+.ring {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px #8b5cf6;
+}

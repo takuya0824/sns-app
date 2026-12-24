@@ -7,9 +7,10 @@ type Props = {
   seed: string | number;
   label: string;
   size?: number;
+  ring?: boolean; // 自分のアバターに、強調の色の輪を付ける
 };
 
-export function Avatar({ seed, label, size = 40 }: Props) {
+export function Avatar({ seed, label, size = 40, ring = false }: Props) {
   const key = String(seed);
   let hash = 0;
   for (const ch of key) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
@@ -18,7 +19,7 @@ export function Avatar({ seed, label, size = 40 }: Props) {
 
   return (
     <span
-      className={styles.avatar}
+      className={ring ? `${styles.avatar} ${styles.ring}` : styles.avatar}
       style={{ width: size, height: size, fontSize: size * 0.42, background: color }}
       aria-hidden="true"
     >

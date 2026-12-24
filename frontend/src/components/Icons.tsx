@@ -23,14 +23,29 @@ function Svg({ size = 18, children, ...rest }: IconProps) {
   );
 }
 
+// 塗りは CSS の背景で付ける（SVG のグラデーションは ID で参照するので、非表示のロゴの中の定義を参照すると色が消える）。
+// 色は --logo-bg・--logo-fg で上書きできる
 export const LogoMark = ({ size = 32 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-    <rect width="32" height="32" rx="9" fill="var(--accent)" />
-    <path
-      d="M9 11.5A3.5 3.5 0 0 1 12.5 8h7A3.5 3.5 0 0 1 23 11.5v5a3.5 3.5 0 0 1-3.5 3.5H15l-4.2 3.4c-.5.4-1.3 0-1.3-.6V20.4A3.5 3.5 0 0 1 9 17.2z"
-      fill="var(--accent-contrast)"
-    />
-  </svg>
+  <span
+    aria-hidden="true"
+    style={{
+      display: 'inline-grid',
+      flexShrink: 0,
+      width: size,
+      height: size,
+      borderRadius: size * 0.28,
+      background: 'var(--logo-bg, var(--accent-gradient))',
+      boxShadow: 'var(--logo-shadow, var(--accent-glow))',
+      color: 'var(--logo-fg, #fff)',
+    }}
+  >
+    <svg width={size} height={size} viewBox="0 0 32 32">
+      <path
+        d="M9 11.5A3.5 3.5 0 0 1 12.5 8h7A3.5 3.5 0 0 1 23 11.5v5a3.5 3.5 0 0 1-3.5 3.5H15l-4.2 3.4c-.5.4-1.3 0-1.3-.6V20.4A3.5 3.5 0 0 1 9 17.2z"
+        fill="currentColor"
+      />
+    </svg>
+  </span>
 );
 
 export const EyeIcon = (p: IconProps) => (
@@ -126,6 +141,22 @@ export const ArrowLeftIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M19 12H5" />
     <path d="M12 19l-7-7 7-7" />
+  </Svg>
+);
+
+export const HomeIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3 10.5 12 3l9 7.5" />
+    <path d="M5 9v11h5v-6h4v6h5V9" />
+  </Svg>
+);
+
+export const UsersIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="9" cy="8" r="3.5" />
+    <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+    <path d="M16 4.6a3.5 3.5 0 0 1 0 6.8" />
+    <path d="M18.5 14.2A6.5 6.5 0 0 1 21.5 20" />
   </Svg>
 );
 
