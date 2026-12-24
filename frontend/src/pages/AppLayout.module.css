@@ -67,14 +67,12 @@
   overflow: hidden;
 }
 
-/* カードの上の帯 */
+/* カードの上の帯（カバー画像を読み込むまでは無地） */
 .profile::before {
   position: absolute;
   inset: 0 0 auto;
   height: 52px;
-  background:
-    radial-gradient(circle at 85% 0%, rgba(236, 72, 153, 0.45), transparent 55%),
-    var(--accent-gradient);
+  background: var(--surface-2);
   content: '';
 }
 
@@ -82,12 +80,7 @@
   position: relative;
 }
 
-/* /me を読み込むまでは、帯を無地にする */
-.loading::before {
-  background: var(--surface-2);
-}
-
-/* カバー画像（帯と同じ位置・大きさで、帯の上に重ねる。ダウンロード中は無地） */
+/* カードの上の帯のカバー画像（帯と同じ位置・大きさで、帯の上に重ねる） */
 .profile > .cover {
   position: absolute;
   inset: 0 0 auto;

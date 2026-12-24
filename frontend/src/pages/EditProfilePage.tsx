@@ -8,6 +8,7 @@ import { TextAreaField, TextField } from '../components/Field';
 import { ArrowLeftIcon, ImageIcon } from '../components/Icons';
 import { useToast } from '../components/Toast';
 import { useObjectUrl } from '../hooks/useObjectUrl';
+import { coverSrc, onCoverError } from '../lib/defaultImages';
 import {
   countChars,
   IMAGE_TYPES,
@@ -15,7 +16,6 @@ import {
   isValidDisplayName,
   MAX_BIO_LENGTH,
   MAX_DISPLAY_NAME_LENGTH,
-  UNNAMED_USER,
 } from '../lib/limits';
 import { useLayout } from './AppLayout';
 import styles from './EditProfilePage.module.css';
@@ -108,14 +108,14 @@ function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void })
       {/* カバー画像とアバターは、押すとファイルを選べる（ホバーで「変更」を出す） */}
       <div className={styles.images}>
         <ImagePicker className={styles.cover} label="カバー画像を変更" onPick={handlePick(cover.pick)} disabled={busy}>
-          {cover.shownUrl && <img className={styles.coverImage} src={cover.shownUrl} alt="" />}
+          <img className={styles.coverImage} src={coverSrc(cover.shownUrl)} onError={onCoverError} alt="" />
           <span className={styles.overlay}>
             <ImageIcon size={18} />
             カバー画像を変更
           </span>
         </ImagePicker>
         <ImagePicker className={styles.avatar} label="プロフィール画像を変更" onPick={handlePick(avatar.pick)} disabled={busy}>
-          <Avatar seed={me.id} label={displayName.trim() || UNNAMED_USER} src={avatar.shownUrl} size={96} />
+          <Avatar src={avatar.shownUrl} size={96} />
           <span className={`${styles.overlay} ${styles.round}`}>変更</span>
         </ImagePicker>
       </div>

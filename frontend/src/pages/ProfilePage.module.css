@@ -23,14 +23,6 @@
   background: var(--surface-2);
 }
 
-/* カバー画像がないとき */
-.defaultBanner {
-  background:
-    radial-gradient(circle at 15% 120%, rgba(255, 255, 255, 0.28), transparent 45%),
-    radial-gradient(circle at 85% 0%, rgba(236, 72, 153, 0.5), transparent 55%),
-    var(--accent-gradient);
-}
-
 .body {
   display: flex;
   flex-direction: column;

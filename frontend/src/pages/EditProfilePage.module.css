@@ -46,16 +46,13 @@
   cursor: default;
 }
 
-/* 画像がなければ、プロフィールの帯と同じグラデーション */
+/* ダウンロード中は無地 */
 .cover {
   display: block;
   width: 100%;
   height: 180px;
   border-radius: var(--radius-lg);
-  background:
-    radial-gradient(circle at 15% 120%, rgba(255, 255, 255, 0.28), transparent 45%),
-    radial-gradient(circle at 85% 0%, rgba(236, 72, 153, 0.5), transparent 55%),
-    var(--accent-gradient);
+  background: var(--surface-2);
 }
 
 .coverImage {
@@ -97,7 +94,7 @@
 
 .round {
   border-radius: 50%;
-  /* 頭文字の上でも読めるよう、カバーより濃くする */
+  /* 既定の画像の上でも読めるよう、カバーより濃くする */
   background: rgba(15, 23, 42, 0.62);
   font-size: 13px;
 }
