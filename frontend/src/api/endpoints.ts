@@ -79,15 +79,15 @@ export function listPosts(scope: Scope, signal?: AbortSignal) {
   return request<Post[]>(scope === 'following' ? '/posts?scope=following' : '/posts', { signal });
 }
 
-// 投稿者は API がログインしているユーザーに決める
-export function createPost(content: string) {
+// 投稿者は API がログインしているユーザーに決める。画像（uploadImage で上げたキー）があれば、本文は空でもよい
+export function createPost(content: string, imageKey: string) {
   return request<{ id: number }>('/posts', {
     method: 'POST',
-    body: { content },
+    body: { content, image_key: imageKey },
   });
 }
 
-// 編集・削除は投稿者本人だけ（本人でなければ API が 403 を返す）
+// 編集・削除は投稿者本人だけ（本人でなければ API が 403 を返す）。変えるのは本文だけ（画像はそのまま）
 export function updatePost(id: number, content: string) {
   return request<{ message: string }>(`/posts/${id}`, {
     method: 'PUT',

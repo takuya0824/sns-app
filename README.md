@@ -5,11 +5,11 @@
 ## 主な機能
 
 - メールアドレス・パスワード・表示名でのユーザー登録（確認コードをメールで送り、入力するとそのままログインする）、ログイン・ログアウト。ログインの有効期限が切れると、自動でログイン画面に戻る
-- 投稿の一覧・詳細・作成・更新・削除（ログインが必要）。投稿者はトークンから決まり、編集・削除は投稿者本人だけができる
+- 投稿の一覧・詳細・作成・更新・削除（ログインが必要）。投稿には画像を 1 枚添えられ、画像だけの投稿もできる。投稿者はトークンから決まり、編集・削除は投稿者本人だけができる
 - タイムライン（新しい順、相対時刻の表示、タブに戻ったときに自動で再読み込み）。「すべて」と「フォロー中」を切り替えられる
 - ほかのユーザーのフォロー・フォローの解除（プロフィールから）。「フォロー中」には、フォローしている人の投稿だけが出る
 - ユーザーのプロフィール（`/profile/{id}`。表示名・自己紹介・そのユーザーの投稿）。投稿者の名前やアバターから開ける。自分のプロフィールでは表示名・自己紹介・プロフィール画像・カバー画像を編集でき（`/edit-profile`）、他人のプロフィールではフォローできる
-- プロフィール画像とカバー画像（JPEG・PNG、5MB まで）は、ブラウザから S3 に直接アップロードし、CloudFront から配信する（バケットは公開せず、CloudFront だけが読める）
+- プロフィール画像・カバー画像・投稿の画像（JPEG・PNG、5MB まで）は、ブラウザから S3 に直接アップロードし、CloudFront から配信する（バケットは公開せず、CloudFront だけが読める）
 - 投稿の文字数のカウンター、その場での編集、確認ダイアログ付きの削除。⌘ / Ctrl + Enter で投稿・保存、Esc で編集の取り消し
 - 表示名が未設定のユーザーには、設定を促す
 - ライト / ダークモード（OS の設定に合わせる）とスマートフォンの幅に対応
@@ -190,6 +190,7 @@ docker exec -i -e MYSQL_PWD="$DB_PASSWORD" sns-app-db \
 | `003_add_follows.sql` | フォローの表 `follows` を足す |
 | `004_add_users_bio.sql` | `users` に自己紹介の列 `bio` を足す |
 | `005_add_user_images.sql` | `users` にプロフィール画像・カバー画像のキーの列 `avatar_key`・`cover_key` を足す |
+| `006_add_posts_image.sql` | `posts` に投稿の画像のキーの列 `image_key` を足す |
 
 ### 動作確認
 
@@ -219,12 +220,12 @@ curl -s -b cookies.txt http://localhost:8080/posts
 | `POST` | `/logout` | 不要 | ログアウト。Cognito のセッションを取り消し、Cookie を消す。`204 No Content` |
 | `GET` | `/me` | 必要 | ログインしているユーザー（`id`・`email`・`display_name`・`bio`、画像のキー `avatar_key`・`cover_key` と URL `avatar_url`・`cover_url`） |
 | `PUT` | `/me` | 必要 | プロフィールの変更（`display_name` は 1〜30 文字、`bio` は 160 文字まで、`avatar_key`・`cover_key`）。すべてを置き換えるので、省いた項目は空になる（画像なら外れる）。画像を替えた・外したときは、前の画像を S3 から消す |
-| `POST` | `/uploads` | 必要 | 画像のアップロードの準備（`kind` は `avatar` か `cover`、`content_type` は `image/jpeg` か `image/png`）。S3 に送るフォームの `url`・`fields` と、画像の `key` を返す |
-| `GET` | `/posts` | 必要 | 投稿の一覧（新しい順）。各投稿に投稿者の表示名 `author_name`・プロフィール画像の URL `author_avatar_url` と、自分の投稿かどうか `is_mine` が付く。`?scope=following` を付けると、フォローしている人の投稿だけ（自分の投稿は入らない）。それ以外の `scope` は 400 |
-| `POST` | `/posts` | 必要 | 投稿の作成（`content`）。投稿者はトークンのユーザーになる |
+| `POST` | `/uploads` | 必要 | 画像のアップロードの準備（`kind` は `avatar`・`cover`・`post`、`content_type` は `image/jpeg` か `image/png`）。S3 に送るフォームの `url`・`fields` と、画像の `key` を返す |
+| `GET` | `/posts` | 必要 | 投稿の一覧（新しい順）。各投稿に投稿者の表示名 `author_name`・プロフィール画像の URL `author_avatar_url`、投稿の画像の URL `image_url`（なければ空）と、自分の投稿かどうか `is_mine` が付く。`?scope=following` を付けると、フォローしている人の投稿だけ（自分の投稿は入らない）。それ以外の `scope` は 400 |
+| `POST` | `/posts` | 必要 | 投稿の作成（`content`・`image_key`）。`image_key` は `POST /uploads`（`kind` は `post`）で上げた画像で、なければ空。本文と画像のどちらかが要る。投稿者はトークンのユーザーになる |
 | `GET` | `/posts/{id}` | 必要 | 投稿の詳細。なければ 404 |
-| `PUT` | `/posts/{id}` | 必要 | 投稿の更新（`content`）。投稿者本人でなければ 403 |
-| `DELETE` | `/posts/{id}` | 必要 | 投稿の削除。投稿者本人でなければ 403 |
+| `PUT` | `/posts/{id}` | 必要 | 投稿の更新（`content`）。変えるのは本文だけで、画像はそのまま。画像のある投稿だけ、本文を空にできる。投稿者本人でなければ 403 |
+| `DELETE` | `/posts/{id}` | 必要 | 投稿の削除。画像があれば S3 からも消す。投稿者本人でなければ 403 |
 | `GET` | `/users/{id}` | 必要 | プロフィール（`id`・`display_name`・`bio`・`avatar_url`・`cover_url`・フォローしているか `is_following`）。メールアドレスと画像のキーは返さない。いなければ 404 |
 | `GET` | `/users/{id}/posts` | 必要 | そのユーザーの投稿の一覧（新しい順、形は `/posts` と同じ）。いなければ 404 |
 | `PUT` | `/users/{id}/follow` | 必要 | ユーザーをフォローする。`204 No Content`。すでにフォローしていても成功する。自分自身は 400、いないユーザーは 404 |
@@ -245,7 +246,7 @@ curl -s -b cookies.txt http://localhost:8080/posts
 
 1. 画面が `POST /uploads` を呼ぶ。API は、キー（`users/{自分の id}/{kind}/{ランダムな名前}.{拡張子}`）を決め、S3 の署名付きのフォーム（有効期限 60 秒）を返す。フォームの条件で、そのキー・`Content-Type`・大きさ（1 バイト〜5MB）を S3 が確かめる
 2. 画面が、返った `url` に `fields` と画像を `multipart/form-data` で `POST` する（S3 のバケットの CORS で、フロントのオリジンからの `POST` だけを許可している）
-3. 画面が `PUT /me` でキーを送る。API は、キーが自分の `users/{id}/{kind}/` の下にあることと、S3 に実際にあることを確かめてから保存する（どちらかが違えば 400）
+3. 画面が `PUT /me`（投稿の画像なら `POST /posts`）でキーを送る。API は、キーが自分の `users/{id}/{kind}/` の下にあることと、S3 に実際にあることを確かめてから保存する（どちらかが違えば 400）
 
 - 表示には、API が返す CloudFront の URL（`MEDIA_URL/キー`）を使う。キーには推測できないランダムな名前が入り、URL は画像ごとに変わらないので、ブラウザと CloudFront がキャッシュする。バケットは公開せず、CloudFront だけが読める
 - 画面は、保存のボタンを押したときにアップロードする（キャンセルしたら上げない）

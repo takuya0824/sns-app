@@ -96,6 +96,18 @@
   overflow-wrap: anywhere;
 }
 
+/* 投稿の画像（幅いっぱい、高さは上限まで。ダウンロード中は無地） */
+.image {
+  display: block;
+  width: 100%;
+  max-height: 480px;
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  object-fit: cover;
+  background: var(--surface-2);
+}
+
 /* メニュー */
 .menu {
   position: relative;

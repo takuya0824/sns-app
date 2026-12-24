@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { updateMe, uploadImage } from '../api/endpoints';
 import type { ImageKind, Me } from '../api/types';
@@ -7,6 +7,7 @@ import { Button } from '../components/Button';
 import { TextAreaField, TextField } from '../components/Field';
 import { ArrowLeftIcon, ImageIcon } from '../components/Icons';
 import { useToast } from '../components/Toast';
+import { useObjectUrl } from '../hooks/useObjectUrl';
 import {
   countChars,
   IMAGE_TYPES,
@@ -35,15 +36,7 @@ type ImageState = {
 
 function useImage(key: string, url: string) {
   const [image, setImage] = useState<ImageState>({ key, url, file: null });
-  const [preview, setPreview] = useState('');
-
-  // 選んだファイルのプレビューの URL を作り、替えたときと画面を離れたときに解放する
-  useEffect(() => {
-    if (!image.file) return;
-    const objectUrl = URL.createObjectURL(image.file);
-    setPreview(objectUrl);
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [image.file]);
+  const preview = useObjectUrl(image.file);
 
   return {
     image,

@@ -7,6 +7,8 @@ export type Post = {
   author_name: string;
   // 投稿者のプロフィール画像の URL（CloudFront。未設定なら空文字）
   author_avatar_url: string;
+  // 投稿の画像の URL（CloudFront。画像がなければ空文字）
+  image_url: string;
   // ログインしているユーザー自身の投稿か
   is_mine: boolean;
   created_at: string;
@@ -51,7 +53,7 @@ export type ProfileFields = {
 };
 
 // 画像の種類（POST /uploads の kind）
-export type ImageKind = 'avatar' | 'cover';
+export type ImageKind = 'avatar' | 'cover' | 'post';
 
 // POST /uploads のレスポンス。url に fields と画像を multipart/form-data で POST する
 export type Upload = {

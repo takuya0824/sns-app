@@ -146,11 +146,14 @@ func (f *fakeStore) Unfollow(followerID, followeeID int) error {
 	return nil
 }
 
-func (f *fakeStore) CreatePost(content string, userID int) (int, error) {
+func (f *fakeStore) CreatePost(content, imageKey string, userID int) (int, error) {
 	if err := f.fail["CreatePost"]; err != nil {
 		return 0, err
 	}
-	return f.addPost(userID, content).ID, nil
+	p := f.addPost(userID, content)
+	p.ImageKey = imageKey
+	f.posts[p.ID] = p
+	return p.ID, nil
 }
 
 func (f *fakeStore) SearchPostAll(viewerID int, followingOnly bool) ([]model.Post, error) {
@@ -202,15 +205,15 @@ func (f *fakeStore) SearchPost(id int, viewerID int) (model.Post, error) {
 	return p, nil
 }
 
-func (f *fakeStore) FindPostOwner(id int) (int, error) {
+func (f *fakeStore) FindPostOwner(id int) (int, string, error) {
 	if err := f.fail["FindPostOwner"]; err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	p, ok := f.posts[id]
 	if !ok {
-		return 0, repository.ErrNotFound
+		return 0, "", repository.ErrNotFound
 	}
-	return p.UserID, nil
+	return p.UserID, p.ImageKey, nil
 }
 
 func (f *fakeStore) UpdatePost(id int, content string) error {

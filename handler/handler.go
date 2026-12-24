@@ -24,11 +24,11 @@ type UserStore interface {
 
 // posts テーブルへの操作（repository.Repository が満たす）
 type PostStore interface {
-	CreatePost(content string, userID int) (int, error)
+	CreatePost(content, imageKey string, userID int) (int, error)
 	SearchPostAll(viewerID int, followingOnly bool) ([]model.Post, error)
 	SearchUserPosts(userID, viewerID int) ([]model.Post, error)
 	SearchPost(id int, viewerID int) (model.Post, error)
-	FindPostOwner(id int) (int, error)
+	FindPostOwner(id int) (userID int, imageKey string, err error)
 	UpdatePost(id int, content string) error
 	DeletePost(id int) error
 }

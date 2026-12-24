@@ -34,7 +34,9 @@ export function PostCard({ post, now, highlighted, onUpdated, onRequestDelete }:
   const profilePath = `/profile/${post.user_id}`;
   const edited = post.updated_at !== post.created_at;
   const draftCount = countChars(draft);
-  const canSave = draft.trim().length > 0 && draftCount <= MAX_POST_LENGTH && draft.trim() !== post.content && !saving;
+  // 画像のある投稿は、本文を空にしてもよい
+  const canSave =
+    (draft.trim().length > 0 || post.image_url !== '') && draftCount <= MAX_POST_LENGTH && draft.trim() !== post.content && !saving;
 
   // メニューの外をクリック、または Esc で閉じる
   useEffect(() => {
@@ -183,8 +185,9 @@ export function PostCard({ post, now, highlighted, onUpdated, onRequestDelete }:
             </div>
           </div>
         ) : (
-          <p className={styles.content}>{post.content}</p>
+          post.content && <p className={styles.content}>{post.content}</p>
         )}
+        {post.image_url && <img className={styles.image} src={post.image_url} alt="" loading="lazy" />}
       </div>
     </article>
   );

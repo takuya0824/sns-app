@@ -99,6 +99,13 @@ export const ImageIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const CloseIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M18 6 6 18" />
+    <path d="M6 6l12 12" />
+  </Svg>
+);
+
 export const TrashIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M3 6h18" />
