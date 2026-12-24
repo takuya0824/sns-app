@@ -1,6 +1,7 @@
 package util
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/rsa"
@@ -14,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/service/cognitoidentityprovider"
-	"github.com/aws/aws-sdk-go/service/cognitoidentityprovider/cognitoidentityprovideriface"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider"
+	"github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider/types"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -186,30 +187,28 @@ func TestNew_Errors(t *testing.T) {
 
 // Cognito の API の偽物。呼ばれたときの入力を記録する
 type fakeCognito struct {
-	cognitoidentityprovideriface.CognitoIdentityProviderAPI
-
 	err error
 
 	signUp        *cognitoidentityprovider.SignUpInput
 	confirm       *cognitoidentityprovider.ConfirmSignUpInput
 	initiateAuth  *cognitoidentityprovider.InitiateAuthInput
-	authResult    *cognitoidentityprovider.AuthenticationResultType
+	authResult    *types.AuthenticationResultType
 	getUser       *cognitoidentityprovider.GetUserInput
-	attributes    []*cognitoidentityprovider.AttributeType
+	attributes    []types.AttributeType
 	globalSignOut *cognitoidentityprovider.GlobalSignOutInput
 }
 
-func (f *fakeCognito) SignUp(in *cognitoidentityprovider.SignUpInput) (*cognitoidentityprovider.SignUpOutput, error) {
+func (f *fakeCognito) SignUp(_ context.Context, in *cognitoidentityprovider.SignUpInput, _ ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.SignUpOutput, error) {
 	f.signUp = in
 	return &cognitoidentityprovider.SignUpOutput{}, f.err
 }
 
-func (f *fakeCognito) ConfirmSignUp(in *cognitoidentityprovider.ConfirmSignUpInput) (*cognitoidentityprovider.ConfirmSignUpOutput, error) {
+func (f *fakeCognito) ConfirmSignUp(_ context.Context, in *cognitoidentityprovider.ConfirmSignUpInput, _ ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.ConfirmSignUpOutput, error) {
 	f.confirm = in
 	return &cognitoidentityprovider.ConfirmSignUpOutput{}, f.err
 }
 
-func (f *fakeCognito) InitiateAuth(in *cognitoidentityprovider.InitiateAuthInput) (*cognitoidentityprovider.InitiateAuthOutput, error) {
+func (f *fakeCognito) InitiateAuth(_ context.Context, in *cognitoidentityprovider.InitiateAuthInput, _ ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.InitiateAuthOutput, error) {
 	f.initiateAuth = in
 	if f.err != nil {
 		return nil, f.err
@@ -217,7 +216,7 @@ func (f *fakeCognito) InitiateAuth(in *cognitoidentityprovider.InitiateAuthInput
 	return &cognitoidentityprovider.InitiateAuthOutput{AuthenticationResult: f.authResult}, nil
 }
 
-func (f *fakeCognito) GetUser(in *cognitoidentityprovider.GetUserInput) (*cognitoidentityprovider.GetUserOutput, error) {
+func (f *fakeCognito) GetUser(_ context.Context, in *cognitoidentityprovider.GetUserInput, _ ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.GetUserOutput, error) {
 	f.getUser = in
 	if f.err != nil {
 		return nil, f.err
@@ -225,7 +224,7 @@ func (f *fakeCognito) GetUser(in *cognitoidentityprovider.GetUserInput) (*cognit
 	return &cognitoidentityprovider.GetUserOutput{UserAttributes: f.attributes}, nil
 }
 
-func (f *fakeCognito) GlobalSignOut(in *cognitoidentityprovider.GlobalSignOutInput) (*cognitoidentityprovider.GlobalSignOutOutput, error) {
+func (f *fakeCognito) GlobalSignOut(_ context.Context, in *cognitoidentityprovider.GlobalSignOutInput, _ ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.GlobalSignOutOutput, error) {
 	f.globalSignOut = in
 	return &cognitoidentityprovider.GlobalSignOutOutput{}, f.err
 }
@@ -248,13 +247,13 @@ func TestSignup(t *testing.T) {
 	}
 
 	in := f.signUp
-	if aws.StringValue(in.ClientId) != testClientID || aws.StringValue(in.Username) != "a@example.com" ||
-		aws.StringValue(in.Password) != "Passw0rd" || aws.StringValue(in.SecretHash) != wantSecretHash("a@example.com") {
+	if aws.ToString(in.ClientId) != testClientID || aws.ToString(in.Username) != "a@example.com" ||
+		aws.ToString(in.Password) != "Passw0rd" || aws.ToString(in.SecretHash) != wantSecretHash("a@example.com") {
 		t.Errorf("SignUpInput = %v", in)
 	}
 	attrs := map[string]string{}
 	for _, a := range in.UserAttributes {
-		attrs[aws.StringValue(a.Name)] = aws.StringValue(a.Value)
+		attrs[aws.ToString(a.Name)] = aws.ToString(a.Value)
 	}
 	if len(attrs) != 2 || attrs["email"] != "a@example.com" || attrs["name"] != "たろう" {
 		t.Errorf("UserAttributes = %v, want email と name", attrs)
@@ -268,15 +267,15 @@ func TestConfirmCode(t *testing.T) {
 	}
 
 	in := f.confirm
-	if aws.StringValue(in.ClientId) != testClientID || aws.StringValue(in.Username) != "a@example.com" ||
-		aws.StringValue(in.ConfirmationCode) != "123456" || aws.StringValue(in.SecretHash) != wantSecretHash("a@example.com") {
+	if aws.ToString(in.ClientId) != testClientID || aws.ToString(in.Username) != "a@example.com" ||
+		aws.ToString(in.ConfirmationCode) != "123456" || aws.ToString(in.SecretHash) != wantSecretHash("a@example.com") {
 		t.Errorf("ConfirmSignUpInput = %v", in)
 	}
 }
 
 func TestLogin(t *testing.T) {
-	f := &fakeCognito{authResult: &cognitoidentityprovider.AuthenticationResultType{
-		AccessToken: aws.String("access"), IdToken: aws.String("id"), RefreshToken: aws.String("refresh"), ExpiresIn: aws.Int64(3600),
+	f := &fakeCognito{authResult: &types.AuthenticationResultType{
+		AccessToken: aws.String("access"), IdToken: aws.String("id"), RefreshToken: aws.String("refresh"), ExpiresIn: 3600,
 	}}
 
 	token, expiresIn, err := newCognitoClient(f).Login("a@example.com", "Passw0rd")
@@ -285,8 +284,8 @@ func TestLogin(t *testing.T) {
 		t.Errorf("Login = %q, %d, %v, want access, 3600", token, expiresIn, err)
 	}
 	in := f.initiateAuth
-	params := aws.StringValueMap(in.AuthParameters)
-	if aws.StringValue(in.AuthFlow) != "USER_PASSWORD_AUTH" || aws.StringValue(in.ClientId) != testClientID ||
+	params := in.AuthParameters
+	if in.AuthFlow != types.AuthFlowTypeUserPasswordAuth || aws.ToString(in.ClientId) != testClientID ||
 		params["USERNAME"] != "a@example.com" || params["PASSWORD"] != "Passw0rd" || params["SECRET_HASH"] != wantSecretHash("a@example.com") {
 		t.Errorf("InitiateAuthInput = %v", in)
 	}
@@ -301,7 +300,7 @@ func TestLogin_NoToken(t *testing.T) {
 }
 
 func TestGetUserProfile(t *testing.T) {
-	f := &fakeCognito{attributes: []*cognitoidentityprovider.AttributeType{
+	f := &fakeCognito{attributes: []types.AttributeType{
 		{Name: aws.String("sub"), Value: aws.String("user-sub")},
 		{Name: aws.String("email"), Value: aws.String("a@example.com")},
 		{Name: aws.String("email_verified"), Value: aws.String("true")},
@@ -313,8 +312,8 @@ func TestGetUserProfile(t *testing.T) {
 	if err != nil || email != "a@example.com" || name != "たろう" {
 		t.Errorf("GetUserProfile = %q, %q, %v", email, name, err)
 	}
-	if aws.StringValue(f.getUser.AccessToken) != "access" {
-		t.Errorf("AccessToken = %q", aws.StringValue(f.getUser.AccessToken))
+	if aws.ToString(f.getUser.AccessToken) != "access" {
+		t.Errorf("AccessToken = %q", aws.ToString(f.getUser.AccessToken))
 	}
 }
 
@@ -323,8 +322,8 @@ func TestGlobalSignOut(t *testing.T) {
 	if err := newCognitoClient(f).GlobalSignOut("access"); err != nil {
 		t.Fatal(err)
 	}
-	if aws.StringValue(f.globalSignOut.AccessToken) != "access" {
-		t.Errorf("AccessToken = %q", aws.StringValue(f.globalSignOut.AccessToken))
+	if aws.ToString(f.globalSignOut.AccessToken) != "access" {
+		t.Errorf("AccessToken = %q", aws.ToString(f.globalSignOut.AccessToken))
 	}
 }
 

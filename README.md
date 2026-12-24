@@ -20,7 +20,7 @@
 | フロントエンド | React / TypeScript / Vite、React Router、CSS Modules | React 19 / TypeScript 7 / Vite 8 / React Router 8 |
 | バックエンド | Go / Gin | Go 1.27 / Gin 1.12 |
 | データベース | MySQL（ローカルは Docker Compose） | 8.4 |
-| 認証 | Amazon Cognito（aws-sdk-go）、JWT の検証（golang-jwt / keyfunc） | aws-sdk-go v1.55 / jwt v5 / keyfunc v2 |
+| 認証 | Amazon Cognito（aws-sdk-go-v2）、JWT の検証（golang-jwt / keyfunc） | aws-sdk-go-v2 / jwt v5 / keyfunc v2 |
 | IaC | Terraform（AWS プロバイダー） | Terraform 1.6 以上 / AWS プロバイダー 6.x |
 
 ## アーキテクチャ構成図
