@@ -1,0 +1,43 @@
+.wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-subtle);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wrap svg {
+  transform: rotate(-90deg);
+}
+
+.track {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 2.5;
+}
+
+.bar {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.15s, stroke 0.15s;
+}
+
+.warn {
+  color: #d97706;
+}
+
+.warn .bar {
+  stroke: #f59e0b;
+}
+
+.over {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.over .bar {
+  stroke: var(--danger);
+}

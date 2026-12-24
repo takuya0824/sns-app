@@ -1,22 +1,25 @@
 # sns-app
 
-投稿の作成・閲覧・編集・削除と、Cognito によるユーザー登録・ログインを提供する Go の REST API。
+投稿の作成・閲覧・編集・削除と、Cognito によるユーザー登録・ログインができる SNS アプリ。Go の REST API と、React + TypeScript の画面で構成する。
 
 ## 主な機能
 
-- メールアドレス・パスワード・表示名でのユーザー登録（確認コードをメールで送る）、ログイン・ログアウト
+- メールアドレス・パスワード・表示名でのユーザー登録（確認コードをメールで送り、入力するとそのままログインする）、ログイン・ログアウト。ログインの有効期限が切れると、自動でログイン画面に戻る
 - 投稿の一覧・詳細・作成・更新・削除（ログインが必要）。投稿者はトークンから決まり、編集・削除は投稿者本人だけができる
-- 表示名の確認・変更
+- タイムライン（新しい順、相対時刻の表示、タブに戻ったときに自動で再読み込み）
+- 投稿の文字数のカウンター、その場での編集、確認ダイアログ付きの削除。⌘ / Ctrl + Enter で投稿・保存、Esc で編集の取り消し
+- 表示名の確認・変更（未設定のユーザーには設定を促す）
+- ライト / ダークモード（OS の設定に合わせる）とスマートフォンの幅に対応
 
 ## 技術スタック
 
 | レイヤー | 技術 | バージョン |
 |---|---|---|
+| フロントエンド | React / TypeScript / Vite、CSS Modules | React 19 / TypeScript 7 / Vite 8 |
 | バックエンド | Go / Gin | Go 1.25 / Gin 1.12 |
 | データベース | MySQL（ローカルは Docker Compose） | 8.4 |
 | 認証 | Amazon Cognito（aws-sdk-go）、JWT の検証（golang-jwt / keyfunc） | aws-sdk-go v1.55 / jwt v5 / keyfunc v2 |
 | IaC | Terraform（AWS プロバイダー） | Terraform 1.6 以上 / AWS プロバイダー 6.x |
-| フロントエンド | sns-app-front（別リポジトリ、React + TypeScript） | - |
 
 ## アーキテクチャ構成図
 
@@ -48,6 +51,18 @@ sns-app/
 ├── db/
 │   ├── init/                # MySQL の初回起動時に実行する SQL（テーブル作成）
 │   └── migrations/          # すでに動いている DB を変えるための SQL
+├── frontend/
+│   ├── vite.config.ts       # 開発サーバー（/api を API へ転送）
+│   └── src/
+│       ├── main.tsx         # 入口
+│       ├── App.tsx          # ログイン状態で画面を切り替える
+│       ├── api/             # API の呼び出し（client.ts: 共通処理、endpoints.ts: 各 API）
+│       ├── auth/            # ログイン状態（メールアドレスと有効期限）の保存と管理
+│       ├── pages/           # AuthPage（ログイン・登録・確認）、TimelinePage
+│       ├── components/      # ボタン・入力欄・投稿カード・トースト・確認ダイアログなど
+│       ├── hooks/           # usePosts（一覧の取得）、useMe、useAutosize
+│       ├── lib/             # 日時の表示、パスワードの条件、文字数
+│       └── styles/global.css # 色・余白などのデザインの基本
 ├── infra/                   # Cognito のユーザープールを作る Terraform
 ├── .github/workflows/       # CI（コードを変えた PR でテストを実行）
 ├── compose.yaml             # ローカル開発用の MySQL
@@ -60,6 +75,8 @@ sns-app/
 | ツール | バージョン |
 |---|---|
 | Go | 1.25 以上 |
+| Node.js | 20.19 以上、または 22.12 以上（Vite 8 の要件） |
+| npm | 10 以上 |
 | Docker / Docker Compose | Compose v2 |
 | Terraform | 1.6 以上 |
 | AWS CLI（認証情報の設定済み） | v2 |
@@ -118,14 +135,24 @@ docker compose up -d --wait   # MySQL を起動（healthy になるまで待つ�
 go run .                      # API を起動
 ```
 
+別のターミナルで、画面を起動する。
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
 | サービス | URL |
 |---|---|
-| バックエンド API | http://localhost:8080 |
+| フロントエンド | http://localhost:5174 |
+| バックエンド API | http://localhost:8080（開発サーバーが `/api` を転送する） |
 | DB | localhost:3306（`root` / `.env` の `DB_PASSWORD`） |
 
 - MySQL が起動していないと、API は起動直後に終了する
 - `db/init/` の SQL は、MySQL のボリュームが空のとき（初回起動時）だけ実行される。作り直すときは `docker compose down -v` でボリュームごと消す
-- 画面から使うときは sns-app-front を起動する
+- 画面は `/api/posts` のような相対パスで API を呼ぶ。`frontend/vite.config.ts` のプロキシが `/api` を外して API へ転送するので、ブラウザから見ると同じオリジンになる
+- フロントエンドの開発サーバーのポートは 5174 に固定している。使われていると、別のポートに切り替えずに起動が失敗する
 
 #### DB の変更を反映する
 
@@ -202,9 +229,18 @@ go test ./...                                   # DB を使わないテストだ
 - `repository` のテストは、`DB_HOST` などの接続情報があるときだけ動く。テスト専用のデータベース `sns_app_test` を作り直して使うので、開発用の `DB_NAME` のデータは消えない
 - MySQL は `docker compose up -d --wait` で起動しておく
 
+フロントエンドは、型チェックとビルドで確認する（テストコードはない）。
+
+```bash
+cd frontend
+npm run typecheck   # 型チェックだけ
+npm run build       # 型チェック + dist/ へのビルド
+npm run preview     # ビルドしたものを確認する（ポートは 5174。開発サーバーと同時には起動できない）
+```
+
 ## CI
 
-`.github/workflows/test.yml` が、`develop`・`main` への PR のうち、Go のコード・`go.mod`・`go.sum`・`db/init/`・このワークフローを変えたものについて、MySQL を立てて `gofmt` の確認・`go vet`・`go test -race ./...` を実行する。CI では `repository` のテストをスキップせず、DB の設定がなければ失敗する。デプロイは行わない。
+`.github/workflows/test.yml` が、`develop`・`main` への PR のうち、Go のコード・`go.mod`・`go.sum`・`db/init/`・このワークフローを変えたものについて、MySQL を立てて `gofmt` の確認・`go vet`・`go test -race ./...` を実行する。フロントエンドは対象にしていない。CI では `repository` のテストをスキップせず、DB の設定がなければ失敗する。デプロイは行わない。
 
 ## ライセンス
 

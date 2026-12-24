@@ -1,0 +1,24 @@
+// Go の model.Post に対応する
+export type Post = {
+  id: number;
+  content: string;
+  user_id: number;
+  // 投稿者の表示名（未設定なら空文字）
+  author_name: string;
+  // ログインしているユーザー自身の投稿か
+  is_mine: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+// Go の model.User に対応する（GET /me・PUT /me）
+export type Me = {
+  id: number;
+  // 未設定なら空文字
+  display_name: string;
+};
+
+export type LoginResponse = {
+  // アクセストークンの有効期限（RFC 3339 の UTC）
+  expires_at: string;
+};
