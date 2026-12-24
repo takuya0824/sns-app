@@ -7,17 +7,15 @@
   top: 0;
   z-index: 20;
   border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-  backdrop-filter: saturate(180%) blur(12px);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  backdrop-filter: saturate(180%) blur(14px);
 }
 
 .headerInner {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  max-width: 640px;
-  height: 60px;
+  max-width: 904px;
+  height: 64px;
   margin: 0 auto;
   padding: 0 16px;
 }
@@ -26,51 +24,150 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 16px;
+  font-size: 19px;
   font-weight: 800;
+  letter-spacing: -0.01em;
 }
 
-.user {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
+.brand span {
+  background: var(--accent-gradient);
+  background-clip: text;
+  color: transparent;
 }
 
+/* 広い画面: 左の列（240px）と投稿の列（600px） */
+.layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 600px);
+  justify-content: center;
+  align-items: start;
+  gap: 32px;
+  padding: 28px 16px 96px;
+}
+
+.sidebar {
+  position: sticky;
+  top: 92px;
+  display: grid;
+  gap: 16px;
+}
+
+/* 自分のカード */
 .profile {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 4px 12px 4px 4px;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  transition: background-color 0.15s;
-}
-
-.profile:hover:not(:disabled) {
-  background: var(--surface-2);
-}
-
-.profile:disabled {
-  cursor: default;
-}
-
-.email {
-  max-width: 220px;
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 56px 18px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 600;
+}
+
+/* カードの上の帯 */
+.profile::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 52px;
+  background:
+    radial-gradient(circle at 85% 0%, rgba(236, 72, 153, 0.45), transparent 55%),
+    var(--accent-gradient);
+  content: '';
+}
+
+.profile > * {
+  position: relative;
+}
+
+.profile > :first-child {
+  margin-top: -28px;
+}
+
+.profileText {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.profileName,
+.profileEmail {
+  margin: 0;
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
+.profileName {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.profileEmail {
+  color: var(--text-subtle);
+  font-size: 13px;
+}
+
+.profileActions {
+  position: absolute;
+  top: 60px;
+  right: 10px;
+  display: flex;
+  gap: 2px;
+}
+
+/* すべて / フォロー中 */
+.tabs {
+  display: grid;
+  gap: 4px;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 46px;
+  padding: 0 14px;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+  transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.tab:hover {
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  color: var(--text);
+}
+
+.tab[aria-selected='true'] {
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--accent);
+}
+
+.tab[aria-selected='true'] svg {
+  color: #8b5cf6;
+}
+
+.tabLabel {
+  flex: 1;
+}
+
+.count {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent-gradient);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
 .main {
-  max-width: 640px;
-  margin: 0 auto;
-  padding: 24px 16px 96px;
+  min-width: 0;
 }
 
 .feed {
@@ -81,52 +178,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   padding: 0 4px;
 }
 
-/* すべて / フォロー中 のタブ */
-.tabs {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 999px;
-  background: var(--surface-2);
-}
-
-.tab {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 14px;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 14px;
-  font-weight: 700;
-  transition: background-color 0.15s, color 0.15s;
-}
-
-.tab:hover {
-  color: var(--text);
-}
-
-.tab[aria-selected='true'] {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow-sm);
-}
-
-.count {
-  padding: 0 8px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 20px;
+.feedTitle {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
 }
 
 .spinning svg {
@@ -140,15 +199,15 @@
 }
 
 .list {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  overflow: hidden;
+  display: grid;
+  gap: 12px;
 }
 
 /* 空・エラーの表示 */
 .state {
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -163,11 +222,13 @@
   height: 48px;
   margin-bottom: 14px;
   border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--accent-gradient);
+  box-shadow: var(--accent-glow);
+  color: #fff;
 }
 
 .stateError {
+  box-shadow: none;
   background: var(--danger-soft);
   color: var(--danger);
 }
@@ -187,12 +248,67 @@
   margin-bottom: 0;
 }
 
-@media (max-width: 520px) {
-  .email {
-    display: none;
+/* 狭い画面: 1 列にして、左の列の中身を投稿欄の上に横に並べる */
+@media (max-width: 959px) {
+  .headerInner {
+    max-width: 632px;
   }
 
-  .main {
+  .layout {
+    grid-template-columns: minmax(0, 600px);
+    gap: 16px;
     padding-top: 16px;
+  }
+
+  .sidebar {
+    position: static;
+    gap: 12px;
+  }
+
+  .profile {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 14px 14px 14px 16px;
+  }
+
+  .profile::before {
+    inset: 0 auto 0 0;
+    width: 4px;
+    height: auto;
+  }
+
+  .profile > :first-child {
+    margin-top: 0;
+  }
+
+  .profileActions {
+    position: static;
+  }
+
+  .tabs {
+    grid-template-columns: 1fr 1fr;
+    padding: 4px;
+    border-radius: var(--radius);
+    background: var(--surface-2);
+  }
+
+  .tab {
+    justify-content: center;
+    height: 40px;
+    font-size: 14px;
+  }
+
+  .tabLabel {
+    flex: none;
+  }
+
+  .feed {
+    margin-top: 20px;
+  }
+}
+
+@media (max-width: 520px) {
+  .profileEmail {
+    display: none;
   }
 }

@@ -7,7 +7,7 @@
   border-radius: 999px;
   font-weight: 600;
   white-space: nowrap;
-  transition: background-color 0.15s, border-color 0.15s, color 0.15s, transform 0.05s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s, filter 0.15s, transform 0.05s;
 }
 
 .button:active:not(:disabled) {
@@ -46,12 +46,14 @@
 }
 
 .primary {
-  background: var(--accent);
-  color: var(--accent-contrast);
+  background: var(--accent-gradient);
+  box-shadow: var(--accent-glow);
+  color: #fff;
 }
 
 .primary:hover:not(:disabled) {
-  background: var(--accent-hover);
+  filter: brightness(1.08);
+  box-shadow: 0 8px 22px rgba(99, 102, 241, 0.42);
 }
 
 .secondary {

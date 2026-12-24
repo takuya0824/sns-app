@@ -52,7 +52,7 @@ export function Composer({ userId, name, onPosted }: Props) {
   return (
     <form className={styles.composer} onSubmit={submit}>
       {/* 投稿カードと同じ色になるよう、ユーザー ID をもとにする */}
-      <Avatar seed={userId} label={name} size={42} />
+      <Avatar seed={userId} label={name} size={42} ring />
       <div className={styles.body}>
         <label htmlFor="composer" className="visually-hidden">
           投稿の内容

@@ -15,7 +15,7 @@
   background:
     radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.16), transparent 40%),
     radial-gradient(circle at 80% 90%, rgba(236, 72, 153, 0.35), transparent 45%),
-    linear-gradient(140deg, #4f46e5 0%, #6d28d9 55%, #7c3aed 100%);
+    linear-gradient(140deg, #6366f1 0%, #7c3aed 55%, #8b5cf6 100%);
 }
 
 .heroInner {
@@ -33,8 +33,9 @@
 }
 
 .brand {
-  --accent: #fff;
-  --accent-contrast: #4f46e5;
+  --logo-bg: #fff;
+  --logo-fg: #6366f1;
+  --logo-shadow: 0 6px 18px rgba(30, 27, 75, 0.25);
 }
 
 .heroTitle {
