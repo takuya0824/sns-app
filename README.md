@@ -73,7 +73,8 @@ sns-app/
 │       ├── hooks/           # usePosts（一覧の取得）、useMe、useNow、useAutosize
 │       ├── lib/             # 日時の表示、パスワードの条件、文字数
 │       └── styles/global.css # 色・余白などのデザインの基本
-├── infra/                   # Cognito のユーザープールと、画像の S3 バケット・CloudFront を作る Terraform
+├── infra/
+│   └── local/               # ローカル開発用の Cognito のユーザープールと、画像の S3 バケット・CloudFront を作る Terraform
 ├── .github/workflows/       # CI（コードを変えた PR でテスト・ビルドを実行）
 ├── compose.yaml             # ローカル開発用の MySQL
 ├── Dockerfile               # API のイメージ（distroless。.dockerignore でビルドに要るファイルだけを送る）
@@ -96,8 +97,10 @@ sns-app/
 
 ### 1. Cognito・S3・CloudFront を作る（Terraform）
 
+ローカル開発でも、本物の Cognito・S3・CloudFront を使う。どれも使った分だけの料金で、少量なら無料枠に収まるので、作ったまま残してよい。
+
 ```bash
-cd infra
+cd infra/local
 terraform init
 terraform apply
 ```
@@ -111,7 +114,7 @@ terraform apply
 | S3 のバケット | `sns-app-images-` + ランダムな文字列（公開しない。CORS は `allowed_origins` のオリジンからの `POST` だけを許可） |
 | CloudFront | 画像の配信。S3 は OAC で読み、バケットのポリシーでこの配信からの読み取りだけを許可する。`Cache-Control` を付けて、ブラウザに長くキャッシュさせる |
 
-state はローカルの `infra/terraform.tfstate` に保存される。クライアントシークレットが平文で入るので、git には含めない（`.gitignore` で除外している）。
+state はローカルの `infra/local/terraform.tfstate` に保存される。クライアントシークレットが平文で入るので、git には含めない（`.gitignore` で除外している）。
 
 ### 2. 環境変数を設定する
 
@@ -122,7 +125,7 @@ cp .env.example .env
 `DB_PASSWORD` を決めて入れ、Cognito の 3 つと `S3_BUCKET`・`MEDIA_URL` は Terraform の出力から入れる。
 
 ```bash
-cd infra
+cd infra/local
 terraform output -raw client_id      # → COGNITO_CLIENT_ID
 terraform output -raw client_secret  # → COGNITO_CLIENT_SECRET
 terraform output -raw jwks_url       # → JWKS_URL
