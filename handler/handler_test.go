@@ -85,6 +85,16 @@ func TestSecure_OriginCheck(t *testing.T) {
 	}
 }
 
+func TestHealth(t *testing.T) {
+	s := newTestServer(t)
+	// ロードバランサーは Cookie も Origin も付けない
+	rec := s.do(http.MethodGet, "/health", "", withOrigin(""))
+	assertStatus(t, rec, http.StatusOK)
+	if rec.Body.String() != "ok" {
+		t.Errorf("body = %q, want ok", rec.Body.String())
+	}
+}
+
 func TestRouter_NotFoundAndMethodNotAllowed(t *testing.T) {
 	tests := []struct {
 		name   string

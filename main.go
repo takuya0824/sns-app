@@ -4,6 +4,8 @@ import (
 	"context"
 	"log"
 	"os"
+	// タイムゾーンのデータをバイナリに入れる（DSN の loc=Asia/Tokyo に要る。イメージに tzdata がなくても動くように）
+	_ "time/tzdata"
 
 	"sns-app/handler"
 	"sns-app/repository"
