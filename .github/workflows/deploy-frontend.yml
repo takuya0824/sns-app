@@ -1,11 +1,11 @@
-name: frontend
+name: Deploy frontend
 
-# PR では、画面のファイルを変えたときだけ型チェックとビルドをする。
+# PR では、画面のファイルを変えたときだけ型チェックとビルドをする。リリース PR（develop → main）は develop への PR で確認済みなので実行しない。
 # main への push（リリース PR のマージ）では、ビルドの後に画面をデプロイする。Actions の画面から手動でも実行できる。
 # AWS 環境があるとき（GitHub の変数 AWS_DEPLOY_ROLE_ARN などを登録しているとき）だけデプロイし、ないときはスキップする。
 # 手順は README の「AWS 環境」と同じ
 #
-# セキュリティ（test.yml と同じ）
+# セキュリティ（deploy-backend.yml と同じ）
 # - ビルド（npm ci・npm run build）は AWS にログインする前に済ませる（依存パッケージのスクリプトから、AWS の認証情報を読めないようにするため）
 # - アクションはコミットのハッシュで指定する
 # - アカウント ID を含む変数（ロールの ARN・バケット名）は、Secret の AWS_ACCOUNT_ID を参照してログで伏せる
@@ -14,13 +14,13 @@ on:
     branches: [main]
     paths:
       - frontend/**
-      - .github/workflows/frontend.yml
+      - .github/workflows/deploy-frontend.yml
   pull_request:
     branches: [main, develop]
     # 画面に関わるファイルが変わった PR だけで動かす
     paths:
       - frontend/**
-      - .github/workflows/frontend.yml
+      - .github/workflows/deploy-frontend.yml
   workflow_dispatch:
 
 permissions:
@@ -28,6 +28,7 @@ permissions:
 
 jobs:
   build:
+    if: github.head_ref != 'develop'
     runs-on: ubuntu-latest
 
     defaults:
