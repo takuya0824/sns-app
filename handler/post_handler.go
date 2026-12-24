@@ -84,14 +84,24 @@ func (h *Handler) CreatePost(c *gin.Context) {
 	})
 }
 
-// GET /posts — 投稿の一覧（新しい順）
+// GET /posts — 投稿の一覧（新しい順）。?scope=following なら、フォローしている人の投稿だけ
 func (h *Handler) IndexPosts(c *gin.Context) {
 	user := h.currentUser(c)
 	if user == nil {
 		return
 	}
 
-	posts, err := h.posts.SearchPostAll(user.ID)
+	var followingOnly bool
+	switch c.Query("scope") {
+	case "":
+	case "following":
+		followingOnly = true
+	default:
+		c.String(http.StatusBadRequest, "scope は following だけを指定できます")
+		return
+	}
+
+	posts, err := h.posts.SearchPostAll(user.ID, followingOnly)
 	if err != nil {
 		c.String(http.StatusInternalServerError, "投稿データの検索に失敗しました")
 		return

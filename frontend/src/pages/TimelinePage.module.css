@@ -85,14 +85,38 @@
   padding: 0 4px;
 }
 
-.feedTitle {
+/* すべて / フォロー中 のタブ */
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.tab {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
+  height: 32px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
   color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 700;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab[aria-selected='true'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
 }
 
 .count {

@@ -1,5 +1,5 @@
 import { request } from './client';
-import type { LoginResponse, Me, Post } from './types';
+import type { LoginResponse, Me, Post, Scope } from './types';
 
 // ---- 認証（ログイン不要）----
 
@@ -45,10 +45,9 @@ export function updateMe(displayName: string) {
 
 // ---- 投稿（ログイン必須）----
 
-export async function listPosts(signal?: AbortSignal) {
-  // 古い API は 0 件のときに null を返すので、念のため [] にする
-  const posts = await request<Post[] | null>('/posts', { signal });
-  return posts ?? [];
+// following はフォローしている人の投稿だけ（自分の投稿は入らない）
+export function listPosts(scope: Scope, signal?: AbortSignal) {
+  return request<Post[]>(scope === 'following' ? '/posts?scope=following' : '/posts', { signal });
 }
 
 // 投稿者は API がログインしているユーザーに決める
@@ -65,6 +64,17 @@ export function updatePost(id: number, content: string) {
     method: 'PUT',
     body: { content },
   });
+}
+
+// ---- フォロー（ログイン必須）----
+
+// 何度送っても同じ結果になる（すでにフォローしていても、していなくても成功）
+export function followUser(userId: number) {
+  return request<null>(`/users/${userId}/follow`, { method: 'PUT' });
+}
+
+export function unfollowUser(userId: number) {
+  return request<null>(`/users/${userId}/follow`, { method: 'DELETE' });
 }
 
 export function deletePost(id: number) {

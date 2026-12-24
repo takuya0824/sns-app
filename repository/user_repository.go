@@ -60,3 +60,13 @@ func (r *Repository) RecordSignOut(sub string) error {
 	}
 	return nil
 }
+
+// ユーザーがいるかを確かめる
+func (r *Repository) UserExists(id int) (bool, error) {
+	var exists bool
+	if err := r.db.QueryRow("SELECT EXISTS(SELECT 1 FROM users WHERE id = ?)", id).Scan(&exists); err != nil {
+		log.Printf("ユーザーの確認に失敗しました: %v", err)
+		return false, fmt.Errorf("ユーザーの確認に失敗しました: %w", err)
+	}
+	return exists, nil
+}
