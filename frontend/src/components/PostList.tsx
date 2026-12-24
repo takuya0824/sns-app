@@ -16,14 +16,12 @@ type Props = {
   // 投稿がないときに出すもの（アイコンの下）
   empty: ReactNode;
   highlightId?: number | null;
-  // 省くと list.setFollowing だけを呼ぶ
-  onFollowChange?: (userId: number, following: boolean) => void;
 };
 
 // 投稿の一覧（見出し・読み込み中・エラー・空・カード）と、削除の確認ダイアログ
-export function PostList({ title, list, now, empty, highlightId = null, onFollowChange }: Props) {
+export function PostList({ title, list, now, empty, highlightId = null }: Props) {
   const toast = useToast();
-  const { posts, status, error, refreshing, reload, replace, remove, setFollowing } = list;
+  const { posts, status, error, refreshing, reload, replace, remove } = list;
   const [deleting, setDeleting] = useState<Post | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
@@ -98,7 +96,6 @@ export function PostList({ title, list, now, empty, highlightId = null, onFollow
               highlighted={post.id === highlightId}
               onUpdated={replace}
               onRequestDelete={setDeleting}
-              onFollowChange={onFollowChange ?? setFollowing}
             />
           ))}
       </div>

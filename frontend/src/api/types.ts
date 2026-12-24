@@ -7,8 +7,6 @@ export type Post = {
   author_name: string;
   // ログインしているユーザー自身の投稿か
   is_mine: boolean;
-  // ログインしているユーザーが投稿者をフォローしているか
-  is_following: boolean;
   created_at: string;
   updated_at: string;
 };

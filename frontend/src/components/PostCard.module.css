@@ -210,9 +210,3 @@
     background-position: -100% 0;
   }
 }
-
-/* フォローのボタン（他人の投稿のヘッダーの右端） */
-.follow {
-  flex-shrink: 0;
-  margin: -4px 0;
-}

@@ -154,8 +154,7 @@ func (f *fakeStore) SearchPostAll(viewerID int, followingOnly bool) ([]model.Pos
 	posts := make([]model.Post, 0, len(f.posts))
 	for _, p := range f.posts {
 		p.IsMine = p.UserID == viewerID
-		p.IsFollowing = f.follows[[2]int{viewerID, p.UserID}]
-		if followingOnly && !p.IsFollowing {
+		if followingOnly && !f.follows[[2]int{viewerID, p.UserID}] {
 			continue
 		}
 		posts = append(posts, p)
@@ -191,7 +190,6 @@ func (f *fakeStore) SearchPost(id int, viewerID int) (model.Post, error) {
 		return model.Post{}, repository.ErrNotFound
 	}
 	p.IsMine = p.UserID == viewerID
-	p.IsFollowing = f.follows[[2]int{viewerID, p.UserID}]
 	return p, nil
 }
 

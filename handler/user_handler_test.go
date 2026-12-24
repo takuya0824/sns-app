@@ -47,7 +47,6 @@ func TestIndexUserPosts(t *testing.T) {
 	s.store.addPost(other.ID, "1 つ目")
 	s.store.addPost(me.ID, "自分の投稿")
 	s.store.addPost(other.ID, "2 つ目")
-	s.store.follows[[2]int{me.ID, other.ID}] = true
 
 	rec := s.do(http.MethodGet, "/users/"+strconv.Itoa(other.ID)+"/posts", "", withCookie(token))
 	assertStatus(t, rec, http.StatusOK)
@@ -56,8 +55,8 @@ func TestIndexUserPosts(t *testing.T) {
 	if len(posts) != 2 || posts[0].Content != "2 つ目" || posts[1].Content != "1 つ目" {
 		t.Fatalf("投稿 = %+v, want その人の投稿だけを新しい順に", posts)
 	}
-	if posts[0].IsMine || !posts[0].IsFollowing {
-		t.Errorf("is_mine = %v, is_following = %v, want false, true", posts[0].IsMine, posts[0].IsFollowing)
+	if posts[0].IsMine {
+		t.Error("他人の投稿なのに is_mine が true")
 	}
 
 	// 投稿のないユーザーは [] になる（null ではない）

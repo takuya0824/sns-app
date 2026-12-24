@@ -15,7 +15,7 @@ export function TimelinePage({ scope }: { scope: Scope }) {
   const { session, me } = useLayout();
   const navigate = useNavigate();
   const fetchPosts = useCallback((signal: AbortSignal) => listPosts(scope, signal), [scope]);
-  const list = usePosts(fetchPosts, { removeOnUnfollow: scope === 'following' });
+  const list = usePosts(fetchPosts);
   const [highlightId, setHighlightId] = useState<number | null>(null);
   const [now, setNow] = useNow();
   const myName = me?.display_name || (me ? UNNAMED_USER : session.email);

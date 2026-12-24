@@ -202,8 +202,8 @@ func TestSearchUserPosts(t *testing.T) {
 	if len(posts) != 2 || posts[0].ID != second || posts[1].ID != first {
 		t.Fatalf("投稿 = %+v, want その人の投稿だけを新しい順に", posts)
 	}
-	if posts[0].AuthorName != "B" || posts[0].IsMine || posts[0].IsFollowing {
-		t.Errorf("投稿 = %+v, want author_name=B, is_mine=false, is_following=false", posts[0])
+	if posts[0].AuthorName != "B" || posts[0].IsMine {
+		t.Errorf("投稿 = %+v, want author_name=B, is_mine=false", posts[0])
 	}
 
 	// 自分の投稿は is_mine になる
@@ -438,32 +438,18 @@ func TestSearchPostAll_Following(t *testing.T) {
 		if len(posts) != 2 || posts[0].ID != second || posts[1].ID != first {
 			t.Fatalf("一覧 = %+v, want 投稿 %d, %d の順", posts, second, first)
 		}
-		for _, p := range posts {
-			if !p.IsFollowing || p.IsMine {
-				t.Errorf("posts[%d]: is_following = %v, is_mine = %v, want true, false", p.ID, p.IsFollowing, p.IsMine)
-			}
+		if posts[0].AuthorName != "フォロー中" || posts[0].IsMine {
+			t.Errorf("posts[0] = %+v, want author_name=フォロー中, is_mine=false", posts[0])
 		}
 	})
 
-	t.Run("すべての投稿に、フォローしているかが付く", func(t *testing.T) {
+	t.Run("すべての投稿は、フォローに関係なく出る", func(t *testing.T) {
 		posts, err := r.SearchPostAll(me.ID, false)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(posts) != 4 {
 			t.Fatalf("件数 = %d, want 4", len(posts))
-		}
-		for _, p := range posts {
-			if want := p.UserID == followee.ID; p.IsFollowing != want {
-				t.Errorf("投稿 %q: is_following = %v, want %v", p.Content, p.IsFollowing, want)
-			}
-		}
-	})
-
-	t.Run("詳細にも付く", func(t *testing.T) {
-		got, err := r.SearchPost(first, me.ID)
-		if err != nil || !got.IsFollowing {
-			t.Errorf("SearchPost = %+v, %v, want is_following = true", got, err)
 		}
 	})
 }

@@ -44,19 +44,13 @@ export function ProfilePage() {
   const shown = isMe && profile && me ? { ...profile, display_name: me.display_name, bio: me.bio } : profile;
   const name = shown?.display_name || UNNAMED_USER;
 
-  // プロフィールのボタンと、投稿のカードのボタンの両方の状態を合わせる
-  const setFollowing = (id: number, following: boolean) => {
-    if (id === userId) setProfile((p) => (p ? { ...p, is_following: following } : p));
-    list.setFollowing(id, following);
-  };
-
   const toggleFollow = async () => {
     if (!shown) return;
     const following = !shown.is_following;
     setFollowBusy(true);
     try {
       await (following ? followUser(userId) : unfollowUser(userId));
-      setFollowing(userId, following);
+      setProfile((p) => (p ? { ...p, is_following: following } : p));
       toast.success(following ? `${name} さんをフォローしました` : `${name} さんのフォローを外しました`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'フォローを変更できませんでした');
@@ -118,7 +112,6 @@ export function ProfilePage() {
         title="投稿"
         list={list}
         now={now}
-        onFollowChange={setFollowing}
         empty={<EmptyText title="まだ投稿がありません" text={isMe ? 'タイムラインから投稿してみましょう。' : '投稿されたらここに出ます。'} />}
       />
     </>
