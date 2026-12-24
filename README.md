@@ -30,6 +30,8 @@
 
 ![アーキテクチャ構成図](./docs/images/architecture.png)
 
+AWS 環境の構成（`infra/terraform/`）。ローカル開発では、画面は Vite の開発サーバー（`/api` を API へ転送）、DB は Docker の MySQL、S3 は LocalStack で、Cognito だけ AWS のもの（`infra/cognito-local/`）を使う。
+
 ## ディレクトリ構成
 
 ```
