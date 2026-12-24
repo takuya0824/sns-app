@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { deletePost, logout } from '../api/endpoints';
-import type { Me, Post } from '../api/types';
+import type { Me, Post, Scope } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import type { Session } from '../auth/session';
 import { Avatar } from '../components/Avatar';
@@ -16,10 +16,16 @@ import { usePosts } from '../hooks/usePosts';
 import { UNNAMED_USER } from '../lib/limits';
 import styles from './TimelinePage.module.css';
 
+const TABS: { scope: Scope; label: string }[] = [
+  { scope: 'all', label: 'すべて' },
+  { scope: 'following', label: 'フォロー中' },
+];
+
 export function TimelinePage({ session }: { session: Session }) {
   const { signOut } = useAuth();
   const toast = useToast();
-  const { posts, status, error, refreshing, reload, replace, remove } = usePosts();
+  const [scope, setScope] = useState<Scope>('all');
+  const { posts, status, error, refreshing, reload, replace, remove, setFollowing } = usePosts(scope);
   const [highlightId, setHighlightId] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<Post | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -45,8 +51,13 @@ export function TimelinePage({ session }: { session: Session }) {
 
   const handlePosted = async (id: number) => {
     setHighlightId(id);
-    await reload({ silent: true });
     setNow(Date.now());
+    // 自分の投稿はフォロー中の一覧に入らないので、すべての一覧に切り替えて見せる（切り替えると取り直す）
+    if (scope === 'following') {
+      setScope('all');
+      return;
+    }
+    await reload({ silent: true });
   };
 
   // API でセッションを取り消してから、画面をログアウトの状態にする。
@@ -106,10 +117,26 @@ export function TimelinePage({ session }: { session: Session }) {
 
         <section className={styles.feed} aria-labelledby="timeline-heading" aria-busy={status === 'loading'}>
           <div className={styles.feedHeader}>
-            <h1 id="timeline-heading" className={styles.feedTitle}>
+            <h1 id="timeline-heading" className="visually-hidden">
               タイムライン
-              {status === 'ready' && posts.length > 0 && <span className={styles.count}>{posts.length}</span>}
             </h1>
+            <div className={styles.tabs} role="tablist" aria-label="表示する投稿">
+              {TABS.map((tab) => (
+                <button
+                  key={tab.scope}
+                  type="button"
+                  role="tab"
+                  aria-selected={scope === tab.scope}
+                  className={styles.tab}
+                  onClick={() => setScope(tab.scope)}
+                >
+                  {tab.label}
+                  {scope === tab.scope && status === 'ready' && posts.length > 0 && (
+                    <span className={styles.count}>{posts.length}</span>
+                  )}
+                </button>
+              ))}
+            </div>
             <IconButton
               label="最新の投稿を読み込む"
               onClick={() => reload({ silent: true })}
@@ -147,8 +174,20 @@ export function TimelinePage({ session }: { session: Session }) {
                 <span className={styles.stateIcon}>
                   <ChatIcon size={22} />
                 </span>
-                <p className={styles.stateTitle}>まだ投稿がありません</p>
-                <p className={styles.stateText}>最初の投稿をしてみましょう。</p>
+                {scope === 'following' ? (
+                  <>
+                    <p className={styles.stateTitle}>フォロー中の人の投稿はまだありません</p>
+                    <p className={styles.stateText}>「すべて」から、気になる人をフォローしてみましょう。</p>
+                    <Button variant="secondary" onClick={() => setScope('all')}>
+                      すべての投稿を見る
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <p className={styles.stateTitle}>まだ投稿がありません</p>
+                    <p className={styles.stateText}>最初の投稿をしてみましょう。</p>
+                  </>
+                )}
               </div>
             )}
 
@@ -161,6 +200,7 @@ export function TimelinePage({ session }: { session: Session }) {
                   highlighted={post.id === highlightId}
                   onUpdated={replace}
                   onRequestDelete={setDeleting}
+                  onFollowChange={setFollowing}
                 />
               ))}
           </div>

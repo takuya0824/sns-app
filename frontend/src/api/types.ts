@@ -7,9 +7,14 @@ export type Post = {
   author_name: string;
   // ログインしているユーザー自身の投稿か
   is_mine: boolean;
+  // ログインしているユーザーが投稿者をフォローしているか
+  is_following: boolean;
   created_at: string;
   updated_at: string;
 };
+
+// 投稿の一覧の範囲（すべて / フォロー中の人だけ）
+export type Scope = 'all' | 'following';
 
 // Go の model.User に対応する（GET /me・PUT /me）
 export type Me = {

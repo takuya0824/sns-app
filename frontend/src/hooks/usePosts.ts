@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import { listPosts } from '../api/endpoints';
-import type { Post } from '../api/types';
+import type { Post, Scope } from '../api/types';
 
 type Status = 'loading' | 'ready' | 'error';
 
-// 投稿の一覧を取得して持つ。画面に戻ってきたとき（タブのフォーカス）にも取り直す
-export function usePosts() {
+// 投稿の一覧を取得して持つ。範囲（scope）が変わったときと、画面に戻ってきたとき（タブのフォーカス）にも取り直す
+export function usePosts(scope: Scope) {
   const [posts, setPosts] = useState<Post[]>([]);
   const [status, setStatus] = useState<Status>('loading');
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +22,7 @@ export function usePosts() {
       else setStatus('loading');
 
       try {
-        const data = await listPosts(ac.signal);
+        const data = await listPosts(scope, ac.signal);
         // 新しい順
         setPosts([...data].sort((a, b) => b.id - a.id));
         setStatus('ready');
@@ -37,7 +37,7 @@ export function usePosts() {
         if (controller.current === ac) setRefreshing(false);
       }
     },
-    [],
+    [scope],
   );
 
   useEffect(() => {
@@ -61,5 +61,18 @@ export function usePosts() {
     setPosts((list) => list.filter((p) => p.id !== id));
   }, []);
 
-  return { posts, status, error, refreshing, reload: load, replace, remove };
+  // フォローの状態が変わったら、同じ投稿者の投稿をまとめて書き換える。
+  // フォロー中の一覧でフォローを外したら、その人の投稿を一覧から消す
+  const setFollowing = useCallback(
+    (userId: number, following: boolean) => {
+      setPosts((list) =>
+        scope === 'following' && !following
+          ? list.filter((p) => p.user_id !== userId)
+          : list.map((p) => (p.user_id === userId ? { ...p, is_following: following } : p)),
+      );
+    },
+    [scope],
+  );
+
+  return { posts, status, error, refreshing, reload: load, replace, remove, setFollowing };
 }
