@@ -8,7 +8,8 @@
 - 投稿の一覧・詳細・作成・更新・削除（ログインが必要）。投稿者はトークンから決まり、編集・削除は投稿者本人だけができる
 - タイムライン（新しい順、相対時刻の表示、タブに戻ったときに自動で再読み込み）。「すべて」と「フォロー中」を切り替えられる
 - ほかのユーザーのフォロー・フォローの解除（プロフィールから）。「フォロー中」には、フォローしている人の投稿だけが出る
-- ユーザーのプロフィール（`/profile/{id}`。表示名・自己紹介・そのユーザーの投稿）。投稿者の名前やアバターから開ける。自分のプロフィールでは表示名と自己紹介を編集でき（`/edit-profile`）、他人のプロフィールではフォローできる
+- ユーザーのプロフィール（`/profile/{id}`。表示名・自己紹介・そのユーザーの投稿）。投稿者の名前やアバターから開ける。自分のプロフィールでは表示名・自己紹介・プロフィール画像・カバー画像を編集でき（`/edit-profile`）、他人のプロフィールではフォローできる
+- プロフィール画像とカバー画像（JPEG・PNG、5MB まで）は、ブラウザから S3 に直接アップロードし、CloudFront から配信する（バケットは公開せず、CloudFront だけが読める）
 - 投稿の文字数のカウンター、その場での編集、確認ダイアログ付きの削除。⌘ / Ctrl + Enter で投稿・保存、Esc で編集の取り消し
 - 表示名が未設定のユーザーには、設定を促す
 - ライト / ダークモード（OS の設定に合わせる）とスマートフォンの幅に対応
@@ -21,6 +22,7 @@
 | バックエンド | Go / Gin | Go 1.27 / Gin 1.12 |
 | データベース | MySQL（ローカルは Docker Compose） | 8.4 |
 | 認証 | Amazon Cognito（aws-sdk-go-v2）、JWT の検証（golang-jwt / keyfunc） | aws-sdk-go-v2 / jwt v5 / keyfunc v2 |
+| 画像の保存・配信 | Amazon S3（aws-sdk-go-v2。署名付きの POST でアップロード）、Amazon CloudFront（OAC で S3 から配信） | aws-sdk-go-v2 |
 | IaC | Terraform（AWS プロバイダー） | Terraform 1.6 以上 / AWS プロバイダー 6.x |
 
 ## アーキテクチャ構成図
@@ -31,19 +33,22 @@
 
 ```
 sns-app/
-├── main.go                  # 起動（DB・Cognito・ハンドラーを組み立てる）
+├── main.go                  # 起動（DB・Cognito・S3・ハンドラーを組み立てる）
 ├── handler/
-│   ├── handler.go           # ルーティング・CSRF 対策（Origin の確認）・DB と Cognito のインターフェース
+│   ├── handler.go           # ルーティング・CSRF 対策（Origin の確認）・DB と Cognito と S3 のインターフェース
 │   ├── auth_handler.go      # /signup・/confirmcode・/login・/logout
 │   ├── current_user.go      # トークンの検証（ログアウト済みの拒否を含む）と、リクエストしたユーザーの取得・登録
-│   ├── me_handler.go        # /me（自分の情報の確認、表示名・自己紹介の変更）
+│   ├── me_handler.go        # /me（自分の情報の確認、表示名・自己紹介・画像の変更）
+│   ├── image_handler.go     # /uploads（画像のアップロードの準備）と、画像のキーの確認・URL
 │   ├── post_handler.go      # /posts の CRUD（編集・削除は投稿者本人だけ）
 │   ├── user_handler.go      # /users/{id}（プロフィール）と /users/{id}/posts（そのユーザーの投稿）
 │   ├── follow_handler.go    # /users/{id}/follow（フォロー・解除）
-│   └── *_test.go            # ハンドラーのテスト（DB と Cognito は偽物）
+│   └── *_test.go            # ハンドラーのテスト（DB と Cognito と S3 は偽物）
 ├── util/
 │   ├── auth.go              # Cognito の呼び出しと、Cookie の JWT の検証
-│   └── auth_test.go         # テスト（テスト用の鍵・JWKS サーバー、偽の Cognito）
+│   ├── auth_test.go         # テスト（テスト用の鍵・JWKS サーバー、偽の Cognito）
+│   ├── storage.go           # S3 の呼び出し（アップロード用の署名付きフォーム、存在の確認、削除）と、表示用の CloudFront の URL
+│   └── storage_test.go      # テスト（テスト用の認証情報で署名だけを作る）
 ├── repository/
 │   ├── database.go          # MySQL への接続
 │   ├── user_repository.go   # users テーブルへの SQL
@@ -68,7 +73,7 @@ sns-app/
 │       ├── hooks/           # usePosts（一覧の取得）、useMe、useNow、useAutosize
 │       ├── lib/             # 日時の表示、パスワードの条件、文字数
 │       └── styles/global.css # 色・余白などのデザインの基本
-├── infra/                   # Cognito のユーザープールを作る Terraform
+├── infra/                   # Cognito のユーザープールと、画像の S3 バケット・CloudFront を作る Terraform
 ├── .github/workflows/       # CI（コードを変えた PR でテスト・ビルドを実行）
 ├── compose.yaml             # ローカル開発用の MySQL
 ├── .env.example             # 環境変数サンプル
@@ -84,11 +89,11 @@ sns-app/
 | npm | 10 以上 |
 | Docker / Docker Compose | Compose v2 |
 | Terraform | 1.6 以上 |
-| AWS CLI（認証情報の設定済み） | v2 |
+| AWS CLI（認証情報の設定済み。Terraform と、API の S3 の呼び出しで使う） | v2 |
 
 ## セットアップ手順
 
-### 1. Cognito のユーザープールを作る（Terraform）
+### 1. Cognito・S3・CloudFront を作る（Terraform）
 
 ```bash
 cd infra
@@ -102,6 +107,8 @@ terraform apply
 |---|---|
 | ユーザープール | `sns-app-users`（ap-northeast-1） |
 | アプリクライアント | `sns-app-api`（クライアントシークレットあり、`USER_PASSWORD_AUTH`） |
+| S3 のバケット | `sns-app-images-` + ランダムな文字列（公開しない。CORS は `allowed_origins` のオリジンからの `POST` だけを許可） |
+| CloudFront | 画像の配信。S3 は OAC で読み、バケットのポリシーでこの配信からの読み取りだけを許可する。`Cache-Control` を付けて、ブラウザに長くキャッシュさせる |
 
 state はローカルの `infra/terraform.tfstate` に保存される。クライアントシークレットが平文で入るので、git には含めない（`.gitignore` で除外している）。
 
@@ -111,13 +118,15 @@ state はローカルの `infra/terraform.tfstate` に保存される。クラ�
 cp .env.example .env
 ```
 
-`DB_PASSWORD` を決めて入れ、Cognito の 3 つは Terraform の出力から入れる。
+`DB_PASSWORD` を決めて入れ、Cognito の 3 つと `S3_BUCKET`・`MEDIA_URL` は Terraform の出力から入れる。
 
 ```bash
 cd infra
 terraform output -raw client_id      # → COGNITO_CLIENT_ID
 terraform output -raw client_secret  # → COGNITO_CLIENT_SECRET
 terraform output -raw jwks_url       # → JWKS_URL
+terraform output -raw images_bucket  # → S3_BUCKET
+terraform output -raw media_url      # → MEDIA_URL
 ```
 
 | 変数名 | 説明 | 例 |
@@ -131,7 +140,11 @@ terraform output -raw jwks_url       # → JWKS_URL
 | `COGNITO_CLIENT_ID` | Cognito のアプリクライアント ID | `terraform output -raw client_id` の値 |
 | `COGNITO_CLIENT_SECRET` | Cognito のアプリクライアントのシークレット | `terraform output -raw client_secret` の値 |
 | `JWKS_URL` | トークンの検証に使う Cognito の公開鍵の URL | `https://cognito-idp.ap-northeast-1.amazonaws.com/<user-pool-id>/.well-known/jwks.json` |
+| `S3_BUCKET` | 画像を保存する S3 のバケット名。未設定だと API は起動しない | `terraform output -raw images_bucket` の値 |
+| `MEDIA_URL` | 画像を表示する URL の先頭（CloudFront）。API は `MEDIA_URL/キー` を画像の URL として返す。未設定だと API は起動しない | `https://<distribution-id>.cloudfront.net` |
 | `ALLOWED_ORIGIN` | フロントのオリジン。`GET`・`HEAD` 以外のリクエストは、`Origin` ヘッダーがこの値と一致しないと 403 になる。未設定だと API は起動しない | `http://localhost:5174` |
+
+API は S3 を呼ぶので、AWS の認証情報が要る。`.env` には書かず、AWS CLI の設定（`~/.aws/`）や `AWS_PROFILE` から SDK の既定の方法で読む。使う権限は、このバケットの `s3:PutObject`（署名付きのフォームを作るため）・`s3:GetObject`（存在の確認の `HeadObject` で使う）・`s3:DeleteObject`・`s3:ListBucket`（存在の確認で、ないときに 404 を返してもらうため）。Cognito の呼び出しには認証情報を使わない。
 
 ### 3. ローカルで起動する
 
@@ -176,6 +189,7 @@ docker exec -i -e MYSQL_PWD="$DB_PASSWORD" sns-app-db \
 | `002_add_signed_out_at.sql` | `users` にログアウトした日時の列 `signed_out_at` を足す |
 | `003_add_follows.sql` | フォローの表 `follows` を足す |
 | `004_add_users_bio.sql` | `users` に自己紹介の列 `bio` を足す |
+| `005_add_user_images.sql` | `users` にプロフィール画像・カバー画像のキーの列 `avatar_key`・`cover_key` を足す |
 
 ### 動作確認
 
@@ -203,14 +217,15 @@ curl -s -b cookies.txt http://localhost:8080/posts
 | `POST` | `/confirmcode` | 不要 | 確認コードの入力（`email`・`confirmation_code`） |
 | `POST` | `/login` | 不要 | ログイン（`email`・`password`）。アクセストークンを Cookie に入れ、本文では有効期限 `expires_at` を返す |
 | `POST` | `/logout` | 不要 | ログアウト。Cognito のセッションを取り消し、Cookie を消す。`204 No Content` |
-| `GET` | `/me` | 必要 | ログインしているユーザー（`id`・`email`・`display_name`・`bio`） |
-| `PUT` | `/me` | 必要 | 表示名と自己紹介の変更（`display_name` は 1〜30 文字、`bio` は 160 文字まで）。両方を置き換えるので、`bio` を省くと空になる |
-| `GET` | `/posts` | 必要 | 投稿の一覧（新しい順）。各投稿に投稿者の表示名 `author_name` と、自分の投稿かどうか `is_mine` が付く。`?scope=following` を付けると、フォローしている人の投稿だけ（自分の投稿は入らない）。それ以外の `scope` は 400 |
+| `GET` | `/me` | 必要 | ログインしているユーザー（`id`・`email`・`display_name`・`bio`、画像のキー `avatar_key`・`cover_key` と URL `avatar_url`・`cover_url`） |
+| `PUT` | `/me` | 必要 | プロフィールの変更（`display_name` は 1〜30 文字、`bio` は 160 文字まで、`avatar_key`・`cover_key`）。すべてを置き換えるので、省いた項目は空になる（画像なら外れる）。画像を替えた・外したときは、前の画像を S3 から消す |
+| `POST` | `/uploads` | 必要 | 画像のアップロードの準備（`kind` は `avatar` か `cover`、`content_type` は `image/jpeg` か `image/png`）。S3 に送るフォームの `url`・`fields` と、画像の `key` を返す |
+| `GET` | `/posts` | 必要 | 投稿の一覧（新しい順）。各投稿に投稿者の表示名 `author_name`・プロフィール画像の URL `author_avatar_url` と、自分の投稿かどうか `is_mine` が付く。`?scope=following` を付けると、フォローしている人の投稿だけ（自分の投稿は入らない）。それ以外の `scope` は 400 |
 | `POST` | `/posts` | 必要 | 投稿の作成（`content`）。投稿者はトークンのユーザーになる |
 | `GET` | `/posts/{id}` | 必要 | 投稿の詳細。なければ 404 |
 | `PUT` | `/posts/{id}` | 必要 | 投稿の更新（`content`）。投稿者本人でなければ 403 |
 | `DELETE` | `/posts/{id}` | 必要 | 投稿の削除。投稿者本人でなければ 403 |
-| `GET` | `/users/{id}` | 必要 | プロフィール（`id`・`display_name`・`bio`・フォローしているか `is_following`）。メールアドレスは返さない。いなければ 404 |
+| `GET` | `/users/{id}` | 必要 | プロフィール（`id`・`display_name`・`bio`・`avatar_url`・`cover_url`・フォローしているか `is_following`）。メールアドレスと画像のキーは返さない。いなければ 404 |
 | `GET` | `/users/{id}/posts` | 必要 | そのユーザーの投稿の一覧（新しい順、形は `/posts` と同じ）。いなければ 404 |
 | `PUT` | `/users/{id}/follow` | 必要 | ユーザーをフォローする。`204 No Content`。すでにフォローしていても成功する。自分自身は 400、いないユーザーは 404 |
 | `DELETE` | `/users/{id}/follow` | 必要 | フォローを外す。`204 No Content`。フォローしていなくても成功する。いないユーザーは 404 |
@@ -224,6 +239,18 @@ curl -s -b cookies.txt http://localhost:8080/posts
 - **403（Origin の不一致）**: `GET`・`HEAD` 以外のリクエストで、`Origin` ヘッダーが `ALLOWED_ORIGIN` と一致しない（`Origin` がない場合を含む）。`/signup`・`/confirmcode`・`/login`・`/logout` も対象。認証の確認より先に行う
 - **CORS**: 許可しない。フロントは同じオリジンから（開発中は Vite のプロキシ経由で）呼ぶ
 
+### 画像のアップロードと表示
+
+画像は API を通さず、ブラウザから S3 に直接送り、CloudFront から読む。
+
+1. 画面が `POST /uploads` を呼ぶ。API は、キー（`users/{自分の id}/{kind}/{ランダムな名前}.{拡張子}`）を決め、S3 の署名付きのフォーム（有効期限 60 秒）を返す。フォームの条件で、そのキー・`Content-Type`・大きさ（1 バイト〜5MB）を S3 が確かめる
+2. 画面が、返った `url` に `fields` と画像を `multipart/form-data` で `POST` する（S3 のバケットの CORS で、フロントのオリジンからの `POST` だけを許可している）
+3. 画面が `PUT /me` でキーを送る。API は、キーが自分の `users/{id}/{kind}/` の下にあることと、S3 に実際にあることを確かめてから保存する（どちらかが違えば 400）
+
+- 表示には、API が返す CloudFront の URL（`MEDIA_URL/キー`）を使う。キーには推測できないランダムな名前が入り、URL は画像ごとに変わらないので、ブラウザと CloudFront がキャッシュする。バケットは公開せず、CloudFront だけが読める
+- 画面は、保存のボタンを押したときにアップロードする（キャンセルしたら上げない）
+- アップロードの後に `PUT /me` が失敗すると、その画像は S3 に残る
+
 ## テスト
 
 ```bash
@@ -233,8 +260,8 @@ go test ./...                                   # DB を使わないテストだ
 
 | パッケージ | 何を確かめるか | 外部への接続 |
 |---|---|---|
-| `handler` | ルーティング・CSRF 対策・認証・各 API のステータスコードとレスポンス・Cookie の属性・ログアウト後のトークンの拒否 | なし（DB と Cognito は偽物） |
-| `util` | トークンの検証（署名・有効期限・発行元・種類・クライアント ID）と、Cognito に渡す値（`SECRET_HASH` など） | なし（テスト用の鍵と JWKS サーバー、偽の Cognito） |
+| `handler` | ルーティング・CSRF 対策・認証・各 API のステータスコードとレスポンス・Cookie の属性・ログアウト後のトークンの拒否・画像のキーの確認と古い画像の削除 | なし（DB と Cognito と S3 は偽物） |
+| `util` | トークンの検証（署名・有効期限・発行元・種類・クライアント ID）、Cognito に渡す値（`SECRET_HASH` など）、S3 の署名付きのフォームの条件と画像の URL | なし（テスト用の鍵と JWKS サーバー、偽の Cognito、テスト用の AWS の認証情報） |
 | `repository` | SQL（並び順・JOIN・外部キー・重複の扱い・日時のタイムゾーン・絵文字） | MySQL |
 | `model` | 表示名のチェック | なし |
 

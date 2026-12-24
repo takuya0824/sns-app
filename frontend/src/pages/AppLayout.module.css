@@ -82,6 +82,21 @@
   position: relative;
 }
 
+/* /me を読み込むまでは、帯を無地にする */
+.loading::before {
+  background: var(--surface-2);
+}
+
+/* カバー画像（帯と同じ位置・大きさで、帯の上に重ねる。ダウンロード中は無地） */
+.profile > .cover {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 52px;
+  object-fit: cover;
+  background: var(--surface-2);
+}
+
 /* 押すと自分のプロフィールへ移る部分（アバター・名前・メールアドレス） */
 .profileLink {
   display: grid;
@@ -200,6 +215,11 @@
     inset: 0 auto 0 0;
     width: 4px;
     height: auto;
+  }
+
+  /* 狭い画面では帯が左の細い線になるので、カバー画像は出さない */
+  .profile > .cover {
+    display: none;
   }
 
   .profileLink {

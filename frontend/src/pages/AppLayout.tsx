@@ -66,13 +66,15 @@ export function AppLayout({ session }: { session: Session }) {
       <div className={styles.layout}>
         {/* 広い画面では左の列、狭い画面では本文の上に横に並ぶ */}
         <aside className={styles.sidebar}>
-          <section className={styles.profile} aria-label="自分">
+          <section className={me ? styles.profile : `${styles.profile} ${styles.loading}`} aria-label="自分">
+            {/* カバー画像があれば、上の帯をその画像にする */}
+            {me?.cover_url && <img className={styles.cover} src={me.cover_url} alt="" />}
             <Link
               to={me ? `/profile/${me.id}` : '/'}
               className={styles.profileLink}
               title="自分のプロフィール"
             >
-              <Avatar seed={me?.id ?? session.email} label={myName} size={52} ring />
+              <Avatar seed={me?.id ?? session.email} label={myName} src={me?.avatar_url} size={52} ring loading={!me} />
               <div className={styles.profileText}>
                 <p className={styles.profileName}>{myName}</p>
                 <p className={styles.profileEmail}>{session.email}</p>

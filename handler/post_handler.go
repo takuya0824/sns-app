@@ -107,6 +107,7 @@ func (h *Handler) IndexPosts(c *gin.Context) {
 		return
 	}
 
+	h.withPostURLs(posts)
 	c.JSON(http.StatusOK, posts)
 }
 
@@ -133,6 +134,7 @@ func (h *Handler) ShowPost(c *gin.Context) {
 		return
 	}
 
+	post.AuthorAvatarURL = h.imageURL(post.AuthorAvatarKey)
 	c.JSON(http.StatusOK, post)
 }
 

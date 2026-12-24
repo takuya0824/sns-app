@@ -20,7 +20,7 @@ func TestCurrentUser_ExistingUser(t *testing.T) {
 	assertStatus(t, rec, http.StatusOK)
 	var got map[string]any
 	decodeJSON(t, rec, &got)
-	want := map[string]any{"id": float64(u.ID), "email": "a@example.com", "display_name": "たろう", "bio": ""}
+	want := map[string]any{"id": float64(u.ID), "email": "a@example.com", "display_name": "たろう", "bio": "", "avatar_key": "", "cover_key": "", "avatar_url": "", "cover_url": ""}
 	if len(got) != len(want) {
 		// cognito_sub や signed_out_at を外に出していないこと
 		t.Errorf("JSON の項目 = %v, want %v", got, want)

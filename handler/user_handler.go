@@ -55,6 +55,8 @@ func (h *Handler) ShowUser(c *gin.Context) {
 		c.String(http.StatusInternalServerError, "プロフィールの取得に失敗しました")
 		return
 	}
+	profile.AvatarURL = h.imageURL(profile.AvatarKey)
+	profile.CoverURL = h.imageURL(profile.CoverKey)
 	c.JSON(http.StatusOK, profile)
 }
 
@@ -77,5 +79,6 @@ func (h *Handler) IndexUserPosts(c *gin.Context) {
 		c.String(http.StatusInternalServerError, "投稿の取得に失敗しました")
 		return
 	}
+	h.withPostURLs(posts)
 	c.JSON(http.StatusOK, posts)
 }

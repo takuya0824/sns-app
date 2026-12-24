@@ -14,10 +14,10 @@ var ErrNotFound = errors.New("not found")
 
 // Cognito のユーザー ID からユーザーを探す
 func (r *Repository) FindUserBySub(sub string) (*model.User, error) {
-	query := "SELECT id, cognito_sub, email, display_name, bio, signed_out_at FROM users WHERE cognito_sub = ?"
+	query := "SELECT id, cognito_sub, email, display_name, bio, avatar_key, cover_key, signed_out_at FROM users WHERE cognito_sub = ?"
 
 	var u model.User
-	err := r.db.QueryRow(query, sub).Scan(&u.ID, &u.CognitoSub, &u.Email, &u.DisplayName, &u.Bio, &u.SignedOutAt)
+	err := r.db.QueryRow(query, sub).Scan(&u.ID, &u.CognitoSub, &u.Email, &u.DisplayName, &u.Bio, &u.AvatarKey, &u.CoverKey, &u.SignedOutAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -39,11 +39,11 @@ func (r *Repository) CreateUser(sub, email, displayName string) (*model.User, er
 	return r.FindUserBySub(sub)
 }
 
-// 表示名と自己紹介を変更する
-func (r *Repository) UpdateProfile(userID int, displayName, bio string) error {
-	query := "UPDATE users SET display_name = ?, bio = ? WHERE id = ?"
+// 表示名・自己紹介・プロフィール画像・カバー画像を変更する
+func (r *Repository) UpdateProfile(userID int, p model.ProfileFields) error {
+	query := "UPDATE users SET display_name = ?, bio = ?, avatar_key = ?, cover_key = ? WHERE id = ?"
 
-	if _, err := r.db.Exec(query, displayName, bio, userID); err != nil {
+	if _, err := r.db.Exec(query, p.DisplayName, p.Bio, p.AvatarKey, p.CoverKey, userID); err != nil {
 		log.Printf("プロフィールの変更に失敗しました: %v", err)
 		return fmt.Errorf("プロフィールの変更に失敗しました: %w", err)
 	}
@@ -54,13 +54,13 @@ func (r *Repository) UpdateProfile(userID int, displayName, bio string) error {
 // 見つからなければ ErrNotFound
 func (r *Repository) FindProfile(id, viewerID int) (*model.Profile, error) {
 	query := `
-SELECT u.id, u.display_name, u.bio, f.follower_id IS NOT NULL
+SELECT u.id, u.display_name, u.bio, u.avatar_key, u.cover_key, f.follower_id IS NOT NULL
 FROM users u
 LEFT JOIN follows f ON f.follower_id = ? AND f.followee_id = u.id
 WHERE u.id = ?`
 
 	var p model.Profile
-	err := r.db.QueryRow(query, viewerID, id).Scan(&p.ID, &p.DisplayName, &p.Bio, &p.IsFollowing)
+	err := r.db.QueryRow(query, viewerID, id).Scan(&p.ID, &p.DisplayName, &p.Bio, &p.AvatarKey, &p.CoverKey, &p.IsFollowing)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

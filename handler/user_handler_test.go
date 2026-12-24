@@ -20,7 +20,7 @@ func TestShowUser(t *testing.T) {
 	assertStatus(t, rec, http.StatusOK)
 	var got map[string]any
 	decodeJSON(t, rec, &got)
-	want := map[string]any{"id": float64(other.ID), "display_name": "B", "bio": "よろしく", "is_following": false}
+	want := map[string]any{"id": float64(other.ID), "display_name": "B", "bio": "よろしく", "is_following": false, "avatar_url": "", "cover_url": ""}
 	if len(got) != len(want) {
 		// メールアドレスなどを出していないこと
 		t.Errorf("JSON の項目 = %v, want %v", got, want)

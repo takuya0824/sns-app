@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -60,6 +61,13 @@ func (f *fakeStore) userByID(id int) *model.User {
 	return nil
 }
 
+func (f *fakeStore) avatarKey(userID int) string {
+	if u := f.userByID(userID); u != nil {
+		return u.AvatarKey
+	}
+	return ""
+}
+
 func (f *fakeStore) FindUserBySub(sub string) (*model.User, error) {
 	if err := f.fail["FindUserBySub"]; err != nil {
 		return nil, err
@@ -82,13 +90,12 @@ func (f *fakeStore) CreateUser(sub, email, displayName string) (*model.User, err
 	return f.FindUserBySub(sub)
 }
 
-func (f *fakeStore) UpdateProfile(userID int, displayName, bio string) error {
+func (f *fakeStore) UpdateProfile(userID int, p model.ProfileFields) error {
 	if err := f.fail["UpdateProfile"]; err != nil {
 		return err
 	}
 	if u := f.userByID(userID); u != nil {
-		u.DisplayName = displayName
-		u.Bio = bio
+		u.DisplayName, u.Bio, u.AvatarKey, u.CoverKey = p.DisplayName, p.Bio, p.AvatarKey, p.CoverKey
 	}
 	return nil
 }
@@ -101,7 +108,7 @@ func (f *fakeStore) FindProfile(id, viewerID int) (*model.Profile, error) {
 	if u == nil {
 		return nil, repository.ErrNotFound
 	}
-	return &model.Profile{ID: u.ID, DisplayName: u.DisplayName, Bio: u.Bio, IsFollowing: f.follows[[2]int{viewerID, id}]}, nil
+	return &model.Profile{ID: u.ID, DisplayName: u.DisplayName, Bio: u.Bio, AvatarKey: u.AvatarKey, CoverKey: u.CoverKey, IsFollowing: f.follows[[2]int{viewerID, id}]}, nil
 }
 
 func (f *fakeStore) RecordSignOut(sub string) error {
@@ -154,6 +161,7 @@ func (f *fakeStore) SearchPostAll(viewerID int, followingOnly bool) ([]model.Pos
 	posts := make([]model.Post, 0, len(f.posts))
 	for _, p := range f.posts {
 		p.IsMine = p.UserID == viewerID
+		p.AuthorAvatarKey = f.avatarKey(p.UserID)
 		if followingOnly && !f.follows[[2]int{viewerID, p.UserID}] {
 			continue
 		}
@@ -190,6 +198,7 @@ func (f *fakeStore) SearchPost(id int, viewerID int) (model.Post, error) {
 		return model.Post{}, repository.ErrNotFound
 	}
 	p.IsMine = p.UserID == viewerID
+	p.AuthorAvatarKey = f.avatarKey(p.UserID)
 	return p, nil
 }
 
@@ -220,6 +229,39 @@ func (f *fakeStore) DeletePost(id int) error {
 	}
 	delete(f.posts, id)
 	return nil
+}
+
+// Storage の偽物。objects にあるキーをアップロード済みとみなす。fail にメソッド名を入れると、そのメソッドがエラーを返す
+type fakeStorage struct {
+	objects map[string]bool
+	uploads [][2]string // PresignUpload に渡された key・Content-Type
+	deleted []string
+	fail    map[string]error
+}
+
+func (f *fakeStorage) PresignUpload(_ context.Context, key, contentType string) (string, map[string]string, error) {
+	f.uploads = append(f.uploads, [2]string{key, contentType})
+	if err := f.fail["PresignUpload"]; err != nil {
+		return "", nil, err
+	}
+	return "https://s3.test/bucket", map[string]string{"key": key, "Content-Type": contentType}, nil
+}
+
+func (f *fakeStorage) ImageURL(key string) string {
+	return "https://img.test/" + key
+}
+
+func (f *fakeStorage) Exists(_ context.Context, key string) (bool, error) {
+	if err := f.fail["Exists"]; err != nil {
+		return false, err
+	}
+	return f.objects[key], nil
+}
+
+func (f *fakeStorage) Delete(_ context.Context, key string) error {
+	f.deleted = append(f.deleted, key)
+	delete(f.objects, key)
+	return f.fail["Delete"]
 }
 
 // Auth の偽物。Cookie の値が tokens にあれば、そのユーザーとして認証する
@@ -287,17 +329,19 @@ func (f *fakeAuth) GlobalSignOut(accessToken string) error {
 
 // テスト用のサーバー。偽物の DB と Cognito でルーター全体を動かす
 type testServer struct {
-	t      *testing.T
-	router *gin.Engine
-	store  *fakeStore
-	auth   *fakeAuth
+	t       *testing.T
+	router  *gin.Engine
+	store   *fakeStore
+	auth    *fakeAuth
+	storage *fakeStorage
 }
 
 func newTestServer(t *testing.T) *testServer {
 	t.Helper()
 	store := newFakeStore()
 	fa := &fakeAuth{tokens: map[string]*auth.TokenUser{}}
-	return &testServer{t: t, router: New(store, store, fa).Router(testOrigin), store: store, auth: fa}
+	fs := &fakeStorage{objects: map[string]bool{}, fail: map[string]error{}}
+	return &testServer{t: t, router: New(store, store, fa, fs).Router(testOrigin), store: store, auth: fa, storage: fs}
 }
 
 // ログインしているユーザーを作り、その Cookie の値（トークン）を返す
