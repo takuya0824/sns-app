@@ -37,7 +37,7 @@ func main() {
 		log.Fatalf("Cognito の設定を読み込めません: %v", err)
 	}
 
-	storage, err := auth.NewStorage(context.Background(), os.Getenv("S3_BUCKET"), os.Getenv("MEDIA_URL"))
+	storage, err := auth.NewStorage(context.Background(), os.Getenv("S3_BUCKET"), os.Getenv("MEDIA_URL"), os.Getenv("S3_ENDPOINT"))
 	if err != nil {
 		log.Fatalf("S3 の設定を読み込めません: %v", err)
 	}

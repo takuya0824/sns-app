@@ -5,9 +5,9 @@ export type Post = {
   user_id: number;
   // 投稿者の表示名（未設定なら空文字）
   author_name: string;
-  // 投稿者のプロフィール画像の URL（CloudFront。未設定なら空文字）
+  // 投稿者のプロフィール画像の URL（未設定なら空文字）
   author_avatar_url: string;
-  // 投稿の画像の URL（CloudFront。画像がなければ空文字）
+  // 投稿の画像の URL（画像がなければ空文字）
   image_url: string;
   // ログインしているユーザー自身の投稿か
   is_mine: boolean;
@@ -28,7 +28,7 @@ export type Me = {
   // S3 のキー。PUT /me で今の画像を送り返すために使う（未設定なら空文字）
   avatar_key: string;
   cover_key: string;
-  // 表示用の URL（CloudFront。未設定なら空文字）
+  // 表示用の URL（未設定なら空文字）
   avatar_url: string;
   cover_url: string;
 };

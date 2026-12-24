@@ -9,7 +9,7 @@
 - タイムライン（新しい順、相対時刻の表示、タブに戻ったときに自動で再読み込み）。「すべて」と「フォロー中」を切り替えられる
 - ほかのユーザーのフォロー・フォローの解除（プロフィールから）。「フォロー中」には、フォローしている人の投稿だけが出る
 - ユーザーのプロフィール（`/profile/{id}`。表示名・自己紹介・そのユーザーの投稿）。投稿者の名前やアバターから開ける。自分のプロフィールでは表示名・自己紹介・プロフィール画像・カバー画像を編集でき（`/edit-profile`）、他人のプロフィールではフォローできる
-- プロフィール画像・カバー画像・投稿の画像（JPEG・PNG、5MB まで）は、ブラウザから S3 に直接アップロードし、CloudFront から配信する（バケットは公開せず、CloudFront だけが読める）
+- プロフィール画像・カバー画像・投稿の画像（JPEG・PNG、5MB まで）は、ブラウザから S3 に直接アップロードする（ローカル開発では LocalStack の S3）
 - 投稿の文字数のカウンター、その場での編集、確認ダイアログ付きの削除。⌘ / Ctrl + Enter で投稿・保存、Esc で編集の取り消し
 - 表示名が未設定のユーザーには、設定を促す
 - ライト / ダークモード（OS の設定に合わせる）とスマートフォンの幅に対応
@@ -22,7 +22,7 @@
 | バックエンド | Go / Gin | Go 1.27 / Gin 1.12 |
 | データベース | MySQL（ローカルは Docker Compose） | 8.4 |
 | 認証 | Amazon Cognito（aws-sdk-go-v2）、JWT の検証（golang-jwt / keyfunc） | aws-sdk-go-v2 / jwt v5 / keyfunc v2 |
-| 画像の保存・配信 | Amazon S3（aws-sdk-go-v2。署名付きの POST でアップロード）、Amazon CloudFront（OAC で S3 から配信） | aws-sdk-go-v2 |
+| 画像の保存 | Amazon S3（aws-sdk-go-v2。署名付きの POST でアップロード。ローカルは LocalStack） | aws-sdk-go-v2 / LocalStack 4.14 |
 | IaC | Terraform（AWS プロバイダー） | Terraform 1.6 以上 / AWS プロバイダー 6.x |
 
 ## アーキテクチャ構成図
@@ -47,7 +47,7 @@ sns-app/
 ├── util/
 │   ├── auth.go              # Cognito の呼び出しと、Cookie の JWT の検証
 │   ├── auth_test.go         # テスト（テスト用の鍵・JWKS サーバー、偽の Cognito）
-│   ├── storage.go           # S3 の呼び出し（アップロード用の署名付きフォーム、存在の確認、削除）と、表示用の CloudFront の URL
+│   ├── storage.go           # S3 の呼び出し（アップロード用の署名付きフォーム、存在の確認、削除）と、表示用の画像の URL
 │   └── storage_test.go      # テスト（テスト用の認証情報で署名だけを作る）
 ├── repository/
 │   ├── database.go          # MySQL への接続
@@ -73,9 +73,11 @@ sns-app/
 │       ├── hooks/           # usePosts（一覧の取得）、useMe、useNow、useAutosize
 │       ├── lib/             # 日時の表示、パスワードの条件、文字数
 │       └── styles/global.css # 色・余白などのデザインの基本
-├── infra/                   # Cognito のユーザープールと、画像の S3 バケット・CloudFront を作る Terraform
+├── infra/
+│   ├── cognito-local/       # ローカル開発用の Cognito のユーザープールを作る Terraform
+│   └── localstack/          # LocalStack の起動時に画像のバケットを作るスクリプトと、バケットの CORS の設定
 ├── .github/workflows/       # CI（コードを変えた PR でテスト・ビルドを実行）
-├── compose.yaml             # ローカル開発用の MySQL
+├── compose.yaml             # ローカル開発用の MySQL と LocalStack（S3）
 ├── Dockerfile               # API のイメージ（distroless。.dockerignore でビルドに要るファイルだけを送る）
 ├── .env.example             # 環境変数サンプル
 └── docs/images/             # README の画像（アーキテクチャ構成図）
@@ -90,14 +92,16 @@ sns-app/
 | npm | 10 以上 |
 | Docker / Docker Compose | Compose v2 |
 | Terraform | 1.6 以上 |
-| AWS CLI（認証情報の設定済み。Terraform と、API の S3 の呼び出しで使う） | v2 |
+| AWS CLI（認証情報の設定済み。Terraform で使う） | v2 |
 
 ## セットアップ手順
 
-### 1. Cognito・S3・CloudFront を作る（Terraform）
+### 1. Cognito を作る（Terraform）
+
+ローカル開発でも、Cognito は本物の AWS のユーザープールを使う（LocalStack の無料版に Cognito がないため）。使った分だけの料金で、少量なら無料枠に収まるので、作ったまま残してよい。S3 は手元の LocalStack を使う（手順 3）。
 
 ```bash
-cd infra
+cd infra/cognito-local
 terraform init
 terraform apply
 ```
@@ -108,10 +112,8 @@ terraform apply
 |---|---|
 | ユーザープール | `sns-app-users`（ap-northeast-1） |
 | アプリクライアント | `sns-app-api`（クライアントシークレットあり、`USER_PASSWORD_AUTH`） |
-| S3 のバケット | `sns-app-images-` + ランダムな文字列（公開しない。CORS は `allowed_origins` のオリジンからの `POST` だけを許可） |
-| CloudFront | 画像の配信。S3 は OAC で読み、バケットのポリシーでこの配信からの読み取りだけを許可する。`Cache-Control` を付けて、ブラウザに長くキャッシュさせる |
 
-state はローカルの `infra/terraform.tfstate` に保存される。クライアントシークレットが平文で入るので、git には含めない（`.gitignore` で除外している）。
+state はローカルの `infra/cognito-local/terraform.tfstate` に保存される。クライアントシークレットが平文で入るので、git には含めない（`.gitignore` で除外している）。
 
 ### 2. 環境変数を設定する
 
@@ -119,15 +121,13 @@ state はローカルの `infra/terraform.tfstate` に保存される。クラ�
 cp .env.example .env
 ```
 
-`DB_PASSWORD` を決めて入れ、Cognito の 3 つと `S3_BUCKET`・`MEDIA_URL` は Terraform の出力から入れる。
+`DB_PASSWORD` を決めて入れ、Cognito の 3 つは Terraform の出力から入れる。S3 の 3 つは、LocalStack を使うので `.env.example` の値のままでよい。
 
 ```bash
-cd infra
+cd infra/cognito-local
 terraform output -raw client_id      # → COGNITO_CLIENT_ID
 terraform output -raw client_secret  # → COGNITO_CLIENT_SECRET
 terraform output -raw jwks_url       # → JWKS_URL
-terraform output -raw images_bucket  # → S3_BUCKET
-terraform output -raw media_url      # → MEDIA_URL
 ```
 
 | 変数名 | 説明 | 例 |
@@ -141,16 +141,17 @@ terraform output -raw media_url      # → MEDIA_URL
 | `COGNITO_CLIENT_ID` | Cognito のアプリクライアント ID | `terraform output -raw client_id` の値 |
 | `COGNITO_CLIENT_SECRET` | Cognito のアプリクライアントのシークレット | `terraform output -raw client_secret` の値 |
 | `JWKS_URL` | トークンの検証に使う Cognito の公開鍵の URL | `https://cognito-idp.ap-northeast-1.amazonaws.com/<user-pool-id>/.well-known/jwks.json` |
-| `S3_BUCKET` | 画像を保存する S3 のバケット名。未設定だと API は起動しない | `terraform output -raw images_bucket` の値 |
-| `MEDIA_URL` | 画像を表示する URL の先頭（CloudFront）。API は `MEDIA_URL/キー` を画像の URL として返す。未設定だと API は起動しない | `https://<distribution-id>.cloudfront.net` |
+| `S3_BUCKET` | 画像を保存する S3 のバケット名。未設定だと API は起動しない | `sns-app-images` |
+| `S3_ENDPOINT` | S3 の接続先。LocalStack を使うときだけ設定する | `http://localhost:4566` |
+| `MEDIA_URL` | 画像を表示する URL の先頭。API は `MEDIA_URL/キー` を画像の URL として返す。未設定だと API は起動しない | `http://localhost:4566/sns-app-images` |
 | `ALLOWED_ORIGIN` | フロントのオリジン。`GET`・`HEAD` 以外のリクエストは、`Origin` ヘッダーがこの値と一致しないと 403 になる。未設定だと API は起動しない | `http://localhost:5174` |
 
-API は S3 を呼ぶので、AWS の認証情報が要る。`.env` には書かず、AWS CLI の設定（`~/.aws/`）や `AWS_PROFILE` から SDK の既定の方法で読む。使う権限は、このバケットの `s3:PutObject`（署名付きのフォームを作るため）・`s3:GetObject`（存在の確認の `HeadObject` で使う）・`s3:DeleteObject`・`s3:ListBucket`（存在の確認で、ないときに 404 を返してもらうため）。Cognito の呼び出しには認証情報を使わない。
+`S3_ENDPOINT` があるとき（LocalStack）、API は S3 の呼び出しに決まったダミーの認証情報を使う（LocalStack は検査しない）ので、AWS の認証情報は要らない。Cognito の呼び出しにも認証情報を使わない。
 
 ### 3. ローカルで起動する
 
 ```bash
-docker compose up -d --wait   # MySQL を起動（healthy になるまで待つ）
+docker compose up -d --wait   # MySQL と LocalStack を起動（MySQL が healthy になるまで待つ）
 go run .                      # API を起動
 ```
 
@@ -167,8 +168,10 @@ npm run dev
 | フロントエンド | http://localhost:5174 |
 | バックエンド API | http://localhost:8080（開発サーバーが `/api` を転送する） |
 | DB | localhost:3306（`root` / `.env` の `DB_PASSWORD`） |
+| S3（LocalStack） | http://localhost:4566（バケット `sns-app-images`。画像は `http://localhost:4566/sns-app-images/<キー>`） |
 
 - MySQL が起動していないと、API は起動直後に終了する
+- LocalStack は起動のたびに `infra/localstack/init-s3.sh` でバケットと CORS を作る。無料版の LocalStack はデータを保存しないので、コンテナを止めるとアップロードした画像は消える（DB に残ったキーの画像は表示されなくなる）
 - `db/init/` の SQL は、MySQL のボリュームが空のとき（初回起動時）だけ実行される。作り直すときは `docker compose down -v` でボリュームごと消す
 - 画面は `/api/posts` のような相対パスで API を呼ぶ。`frontend/vite.config.ts` のプロキシが `/api` を外して API へ転送するので、ブラウザから見ると同じオリジンになる
 - 画面の URL（`/profile/2` など）は React Router が扱う。開発サーバーは知らない URL にも `index.html` を返すので、どの画面で再読み込みしても開ける
@@ -203,7 +206,7 @@ docker build --platform linux/arm64 -t sns-app-api .
 
 - Go でビルドした 1 つのバイナリを、シェルのない最小のイメージ（`gcr.io/distroless/static-debian12:nonroot`）に入れる。root ではないユーザーで動く
 - タイムゾーンのデータはバイナリに入れている（`time/tzdata`）。DSN の `loc=Asia/Tokyo` に要る
-- 環境変数は `.env` と同じものを渡す（イメージには `.env` を入れない）。コンテナから手元の MySQL につなぐときは、`DB_HOST` を `host.docker.internal` にする
+- 環境変数は `.env` と同じものを渡す（イメージには `.env` を入れない）。コンテナから手元の MySQL・LocalStack につなぐときは、`DB_HOST` を `host.docker.internal` に、`S3_ENDPOINT` を `http://host.docker.internal:4566` にする
 
 ### 動作確認
 
@@ -256,13 +259,13 @@ curl -s -b cookies.txt http://localhost:8080/posts
 
 ### 画像のアップロードと表示
 
-画像は API を通さず、ブラウザから S3 に直接送り、CloudFront から読む。
+画像は API を通さず、ブラウザから S3 に直接送る。
 
 1. 画面が `POST /uploads` を呼ぶ。API は、キー（`users/{自分の id}/{kind}/{ランダムな名前}.{拡張子}`）を決め、S3 の署名付きのフォーム（有効期限 60 秒）を返す。フォームの条件で、そのキー・`Content-Type`・大きさ（1 バイト〜5MB）を S3 が確かめる
 2. 画面が、返った `url` に `fields` と画像を `multipart/form-data` で `POST` する（S3 のバケットの CORS で、フロントのオリジンからの `POST` だけを許可している）
 3. 画面が `PUT /me`（投稿の画像なら `POST /posts`）でキーを送る。API は、キーが自分の `users/{id}/{kind}/` の下にあることと、S3 に実際にあることを確かめてから保存する（どちらかが違えば 400）
 
-- 表示には、API が返す CloudFront の URL（`MEDIA_URL/キー`）を使う。キーには推測できないランダムな名前が入り、URL は画像ごとに変わらないので、ブラウザと CloudFront がキャッシュする。バケットは公開せず、CloudFront だけが読める
+- 表示には、API が返す URL（`MEDIA_URL/キー`）を使う。キーには推測できないランダムな名前が入り、URL は画像ごとに変わらないので、ブラウザがキャッシュできる
 - 画面は、保存のボタンを押したときにアップロードする（キャンセルしたら上げない）
 - アップロードの後に `PUT /me` が失敗すると、その画像は S3 に残る
 
