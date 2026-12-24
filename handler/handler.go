@@ -13,7 +13,8 @@ import (
 type UserStore interface {
 	FindUserBySub(sub string) (*model.User, error)
 	CreateUser(sub, email, displayName string) (*model.User, error)
-	UpdateDisplayName(userID int, displayName string) error
+	UpdateProfile(userID int, displayName, bio string) error
+	FindProfile(id, viewerID int) (*model.Profile, error)
 	RecordSignOut(sub string) error
 	UserExists(id int) (bool, error)
 	Follow(followerID, followeeID int) error
@@ -24,6 +25,7 @@ type UserStore interface {
 type PostStore interface {
 	CreatePost(content string, userID int) (int, error)
 	SearchPostAll(viewerID int, followingOnly bool) ([]model.Post, error)
+	SearchUserPosts(userID, viewerID int) ([]model.Post, error)
 	SearchPost(id int, viewerID int) (model.Post, error)
 	FindPostOwner(id int) (int, error)
 	UpdatePost(id int, content string) error
@@ -67,6 +69,8 @@ func (h *Handler) Router(allowedOrigin string) *gin.Engine {
 	r.POST("/confirmcode", h.ConfirmSignup)
 	r.POST("/login", h.Login)
 	r.POST("/logout", h.Logout)
+	r.GET("/users/:id", h.ShowUser)
+	r.GET("/users/:id/posts", h.IndexUserPosts)
 	r.PUT("/users/:id/follow", h.Follow)
 	r.DELETE("/users/:id/follow", h.Unfollow)
 	r.GET("/me", h.GetMe)

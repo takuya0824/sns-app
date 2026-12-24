@@ -1,0 +1,106 @@
+/* プロフィールのカード */
+.card {
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  animation: rise 0.35s ease-out;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* 上の帯 */
+.banner {
+  height: 120px;
+  background:
+    radial-gradient(circle at 15% 120%, rgba(255, 255, 255, 0.28), transparent 45%),
+    radial-gradient(circle at 85% 0%, rgba(236, 72, 153, 0.5), transparent 55%),
+    var(--accent-gradient);
+}
+
+.body {
+  padding: 0 24px 22px;
+}
+
+/* アバター（帯に半分重ねる）と右のボタン */
+.top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: -44px;
+}
+
+.card > .body:only-child {
+  padding-top: 22px;
+}
+
+.name {
+  margin: 12px 0 0;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.bio {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.noBio {
+  margin: 6px 0 0;
+  color: var(--text-subtle);
+  font-size: 14px;
+}
+
+/* 「プロフィールを編集」（Button の secondary と同じ見た目のリンク） */
+.editLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.15s;
+}
+
+.editLink:hover {
+  background: var(--surface-2);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.back:hover {
+  text-decoration: underline;
+}
+
+.skeleton {
+  display: block;
+  width: 40%;
+  height: 18px;
+  margin-top: 16px;
+  border-radius: 6px;
+  background: var(--surface-2);
+}

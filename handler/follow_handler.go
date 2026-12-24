@@ -2,36 +2,11 @@ package handler
 
 import (
 	"net/http"
-	"strconv"
 
 	"sns-app/model"
 
 	"github.com/gin-gonic/gin"
 )
-
-// パスのユーザー ID を読む。数字でなければ 404 を書いて false を返す
-func userID(c *gin.Context) (int, bool) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		c.String(http.StatusNotFound, "ユーザーが見つかりません")
-		return 0, false
-	}
-	return id, true
-}
-
-// フォローの相手がいるかを確かめる。いなければ 404 を書いて false を返す
-func (h *Handler) ensureUserExists(c *gin.Context, id int) bool {
-	exists, err := h.users.UserExists(id)
-	if err != nil {
-		c.String(http.StatusInternalServerError, "ユーザーの確認に失敗しました")
-		return false
-	}
-	if !exists {
-		c.String(http.StatusNotFound, "ユーザーが見つかりません")
-		return false
-	}
-	return true
-}
 
 // 認証して、フォローの相手を確かめる。だめならレスポンスを書いて nil を返す
 func (h *Handler) followTarget(c *gin.Context) (*model.User, int) {

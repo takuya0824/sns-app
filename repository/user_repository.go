@@ -14,10 +14,10 @@ var ErrNotFound = errors.New("not found")
 
 // Cognito のユーザー ID からユーザーを探す
 func (r *Repository) FindUserBySub(sub string) (*model.User, error) {
-	query := "SELECT id, cognito_sub, email, display_name, signed_out_at FROM users WHERE cognito_sub = ?"
+	query := "SELECT id, cognito_sub, email, display_name, bio, signed_out_at FROM users WHERE cognito_sub = ?"
 
 	var u model.User
-	err := r.db.QueryRow(query, sub).Scan(&u.ID, &u.CognitoSub, &u.Email, &u.DisplayName, &u.SignedOutAt)
+	err := r.db.QueryRow(query, sub).Scan(&u.ID, &u.CognitoSub, &u.Email, &u.DisplayName, &u.Bio, &u.SignedOutAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -39,15 +39,36 @@ func (r *Repository) CreateUser(sub, email, displayName string) (*model.User, er
 	return r.FindUserBySub(sub)
 }
 
-// 表示名を変更する
-func (r *Repository) UpdateDisplayName(userID int, displayName string) error {
-	query := "UPDATE users SET display_name = ? WHERE id = ?"
+// 表示名と自己紹介を変更する
+func (r *Repository) UpdateProfile(userID int, displayName, bio string) error {
+	query := "UPDATE users SET display_name = ?, bio = ? WHERE id = ?"
 
-	if _, err := r.db.Exec(query, displayName, userID); err != nil {
-		log.Printf("表示名の変更に失敗しました: %v", err)
-		return fmt.Errorf("表示名の変更に失敗しました: %w", err)
+	if _, err := r.db.Exec(query, displayName, bio, userID); err != nil {
+		log.Printf("プロフィールの変更に失敗しました: %v", err)
+		return fmt.Errorf("プロフィールの変更に失敗しました: %w", err)
 	}
 	return nil
+}
+
+// プロフィールを取得する。viewerID は、そのユーザーをフォローしているか（IsFollowing）を決めるために使う。
+// 見つからなければ ErrNotFound
+func (r *Repository) FindProfile(id, viewerID int) (*model.Profile, error) {
+	query := `
+SELECT u.id, u.display_name, u.bio, f.follower_id IS NOT NULL
+FROM users u
+LEFT JOIN follows f ON f.follower_id = ? AND f.followee_id = u.id
+WHERE u.id = ?`
+
+	var p model.Profile
+	err := r.db.QueryRow(query, viewerID, id).Scan(&p.ID, &p.DisplayName, &p.Bio, &p.IsFollowing)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		log.Printf("プロフィールの取得に失敗しました: %v", err)
+		return nil, fmt.Errorf("プロフィールの取得に失敗しました: %w", err)
+	}
+	return &p, nil
 }
 
 // ログアウトした日時を記録する（これ以前に発行されたトークンは currentUser が拒否する）

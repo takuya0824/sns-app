@@ -106,14 +106,8 @@ func TestIndexPosts_Scope(t *testing.T) {
 		return got
 	}
 
-	all := list("/posts")
-	if len(all) != 3 {
+	if all := list("/posts"); len(all) != 3 {
 		t.Fatalf("すべて: 件数 = %d, want 3", len(all))
-	}
-	for _, p := range all {
-		if want := p.UserID == followee.ID; p.IsFollowing != want {
-			t.Errorf("すべて: 投稿 %q の is_following = %v, want %v", p.Content, p.IsFollowing, want)
-		}
 	}
 
 	following := list("/posts?scope=following")

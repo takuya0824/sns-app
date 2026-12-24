@@ -1,5 +1,5 @@
 import { request } from './client';
-import type { LoginResponse, Me, Post, Scope } from './types';
+import type { LoginResponse, Me, Post, Profile, Scope } from './types';
 
 // ---- 認証（ログイン不要）----
 
@@ -36,10 +36,11 @@ export function getMe(signal?: AbortSignal) {
   return request<Me>('/me', { signal });
 }
 
-export function updateMe(displayName: string) {
+// 表示名と自己紹介の両方を置き換える
+export function updateMe(displayName: string, bio: string) {
   return request<Me>('/me', {
     method: 'PUT',
-    body: { display_name: displayName },
+    body: { display_name: displayName, bio },
   });
 }
 
@@ -64,6 +65,16 @@ export function updatePost(id: number, content: string) {
     method: 'PUT',
     body: { content },
   });
+}
+
+// ---- ユーザー（ログイン必須）----
+
+export function getUser(userId: number, signal?: AbortSignal) {
+  return request<Profile>(`/users/${userId}`, { signal });
+}
+
+export function listUserPosts(userId: number, signal?: AbortSignal) {
+  return request<Post[]>(`/users/${userId}/posts`, { signal });
 }
 
 // ---- フォロー（ログイン必須）----
