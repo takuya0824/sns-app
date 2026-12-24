@@ -382,16 +382,18 @@ npm run preview     # ビルドしたものを確認する（ポートは 5174�
 
 ## CI/CD
 
-`.github/workflows/test.yml` が、`develop`・`main` への PR のうち、Go のコード・`go.mod`・`go.sum`・`db/init/`・このワークフローを変えたものについて、MySQL を立てて `gofmt` の確認・`go vet`・`go test -race ./...` を実行する。CI では `repository` のテストをスキップせず、DB の設定がなければ失敗する。
+`.github/workflows/deploy-backend.yml` が、`develop`・`main` への PR のうち、Go のコード・`go.mod`・`go.sum`・`db/init/`・このワークフローを変えたものについて、MySQL を立てて `gofmt` の確認・`go vet`・`go test -race ./...` を実行する。CI では `repository` のテストをスキップせず、DB の設定がなければ失敗する。
 
-`.github/workflows/frontend.yml` が、`develop`・`main` への PR のうち、`frontend/`・このワークフローを変えたものについて、Node.js 22 で `npm ci` と `npm run build`（型チェックを含む）を実行する。
+`.github/workflows/deploy-frontend.yml` が、`develop`・`main` への PR のうち、`frontend/`・このワークフローを変えたものについて、Node.js 22 で `npm ci` と `npm run build`（型チェックを含む）を実行する。
+
+リリース PR（`develop` → `main`）では、どちらも実行しない（`develop` への PR で確認済みのため）。
 
 `main` への push（リリース PR のマージ）では、テスト・ビルドの後にデプロイする。デプロイするのは、GitHub の変数 `AWS_DEPLOY_ROLE_ARN` などを登録しているとき（AWS 環境があるとき）だけで、ないときはスキップする。
 
 | ワークフロー | `main` への push で動く変更 | デプロイ |
 |---|---|---|
-| `test.yml` | Go のコード・`go.mod`・`go.sum`・`Dockerfile`・`.dockerignore`・このワークフロー | ARM64 のランナーでイメージをビルドし、ECR に `latest` で push する。ECS のサービスのタスクを入れ替え、安定するまで待つ（新しいタスクが起動しなければ、サーキットブレーカーが前のタスクに戻す） |
-| `frontend.yml` | `frontend/`・このワークフロー | 画面をビルドして S3 に置き、CloudFront のキャッシュを消す |
+| `deploy-backend.yml` | Go のコード・`go.mod`・`go.sum`・`Dockerfile`・`.dockerignore`・このワークフロー | ARM64 のランナーでイメージをビルドし、ECR に `latest` で push する。ECS のサービスのタスクを入れ替え、安定するまで待つ（新しいタスクが起動しなければ、サーキットブレーカーが前のタスクに戻す） |
+| `deploy-frontend.yml` | `frontend/`・このワークフロー | 画面をビルドして S3 に置き、CloudFront のキャッシュを消す |
 
 - AWS には GitHub の OIDC で入る（アクセスキーを置かない）。ロールは `main` のワークフローからだけ使え、できるのはイメージの push・ECS の更新・画面の配置・キャッシュの削除だけ
 - ビルドは AWS にログインする前に済ませ、アクションはコミットのハッシュで指定する

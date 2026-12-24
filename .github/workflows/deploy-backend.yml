@@ -1,6 +1,6 @@
-name: test
+name: Deploy backend
 
-# PR では、Go のコードなどを変えたときだけテストする。
+# PR では、Go のコードなどを変えたときだけテストする。リリース PR（develop → main）は develop への PR で確認済みなので実行しない。
 # main への push（リリース PR のマージ）では、テストの後に API をデプロイする。Actions の画面から手動でも実行できる。
 # AWS 環境があるとき（GitHub の変数 AWS_DEPLOY_ROLE_ARN などを登録しているとき）だけデプロイし、ないときはスキップする。
 # 手順は README の「AWS 環境」と同じ
@@ -19,7 +19,7 @@ on:
       - go.sum
       - Dockerfile
       - .dockerignore
-      - .github/workflows/test.yml
+      - .github/workflows/deploy-backend.yml
   pull_request:
     branches: [main, develop]
     # テストに関わるファイルが変わった PR だけで動かす
@@ -28,7 +28,7 @@ on:
       - go.mod
       - go.sum
       - db/init/** # repository のテストがこのスキーマで DB を作る
-      - .github/workflows/test.yml
+      - .github/workflows/deploy-backend.yml
   workflow_dispatch:
 
 permissions:
@@ -36,6 +36,7 @@ permissions:
 
 jobs:
   test:
+    if: github.head_ref != 'develop'
     runs-on: ubuntu-latest
 
     services:
