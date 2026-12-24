@@ -16,7 +16,7 @@
 | レイヤー | 技術 | バージョン |
 |---|---|---|
 | フロントエンド | React / TypeScript / Vite、CSS Modules | React 19 / TypeScript 7 / Vite 8 |
-| バックエンド | Go / Gin | Go 1.25 / Gin 1.12 |
+| バックエンド | Go / Gin | Go 1.27 / Gin 1.12 |
 | データベース | MySQL（ローカルは Docker Compose） | 8.4 |
 | 認証 | Amazon Cognito（aws-sdk-go）、JWT の検証（golang-jwt / keyfunc） | aws-sdk-go v1.55 / jwt v5 / keyfunc v2 |
 | IaC | Terraform（AWS プロバイダー） | Terraform 1.6 以上 / AWS プロバイダー 6.x |
@@ -74,7 +74,7 @@ sns-app/
 
 | ツール | バージョン |
 |---|---|
-| Go | 1.25 以上 |
+| Go | 1.27.5 以上 |
 | Node.js | 20.19 以上、または 22.12 以上（Vite 8 の要件） |
 | npm | 10 以上 |
 | Docker / Docker Compose | Compose v2 |
