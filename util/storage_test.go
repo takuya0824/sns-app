@@ -75,11 +75,26 @@ func TestImageURL(t *testing.T) {
 	}
 }
 
+// S3_ENDPOINT（LocalStack）を渡すと、アップロード先はパス形式の URL になる
+func TestNewStorage_Endpoint(t *testing.T) {
+	s, err := NewStorage(context.Background(), "test-bucket", "http://localhost:4566/test-bucket", "http://localhost:4566")
+	if err != nil {
+		t.Fatal(err)
+	}
+	uploadURL, _, err := s.PresignUpload(context.Background(), "users/1/avatar/abc.png", "image/png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "http://localhost:4566/test-bucket"; uploadURL != want {
+		t.Errorf("url = %q, want %q", uploadURL, want)
+	}
+}
+
 func TestNewStorage_Required(t *testing.T) {
-	if _, err := NewStorage(context.Background(), "", "https://media.example.com"); err == nil {
+	if _, err := NewStorage(context.Background(), "", "https://media.example.com", ""); err == nil {
 		t.Error("バケット名が空なのにエラーにならない")
 	}
-	if _, err := NewStorage(context.Background(), "test-bucket", ""); err == nil {
+	if _, err := NewStorage(context.Background(), "test-bucket", "", ""); err == nil {
 		t.Error("MEDIA_URL が空なのにエラーにならない")
 	}
 }

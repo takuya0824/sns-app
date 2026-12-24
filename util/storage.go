@@ -9,6 +9,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 )
@@ -20,7 +21,7 @@ const (
 	uploadExpires = 60 * time.Second
 )
 
-// 画像の保存先（S3 のバケット）と、表示に使う配信元（CloudFront）
+// 画像の保存先（S3 のバケット）と、表示に使う URL の先頭
 type Storage struct {
 	client   *s3.Client
 	presign  *s3.PresignClient
@@ -28,13 +29,24 @@ type Storage struct {
 	mediaURL string
 }
 
-// AWS の認証情報は SDK の標準の探し方（環境変数・~/.aws の設定・IAM ロール）で読む
-func NewStorage(ctx context.Context, bucket, mediaURL string) (*Storage, error) {
+// endpoint はローカル開発で LocalStack（compose.yaml）を使うときだけ渡す。
+// LocalStack は http://localhost:4566/<バケット>/<キー> の形（パス形式）で受け付けるので UsePathStyle にし、
+// 認証情報は決まったダミーの値にする（LocalStack は検査しない）。
+// endpoint が空なら本物の S3 で、認証情報は SDK の標準の探し方（環境変数・~/.aws の設定・IAM ロール）で読む
+func NewStorage(ctx context.Context, bucket, mediaURL, endpoint string) (*Storage, error) {
 	if bucket == "" {
 		return nil, errors.New("S3_BUCKET が設定されていません")
 	}
 	if mediaURL == "" {
 		return nil, errors.New("MEDIA_URL が設定されていません")
+	}
+	if endpoint != "" {
+		return newStorage(s3.New(s3.Options{
+			Region:       region,
+			BaseEndpoint: aws.String(endpoint),
+			UsePathStyle: true,
+			Credentials:  credentials.NewStaticCredentialsProvider("test", "test", ""),
+		}), bucket, mediaURL), nil
 	}
 	cfg, err := config.LoadDefaultConfig(ctx, config.WithRegion(region))
 	if err != nil {
@@ -70,7 +82,7 @@ func (s *Storage) PresignUpload(ctx context.Context, key, contentType string) (u
 	return req.URL, req.Values, nil
 }
 
-// 画像を表示する URL（CloudFront）。画像ごとに変わらないので、ブラウザと CloudFront がキャッシュできる
+// 画像を表示する URL（MEDIA_URL + キー）。画像ごとに変わらないので、ブラウザ（AWS では CloudFront も）がキャッシュできる
 func (s *Storage) ImageURL(key string) string {
 	return s.mediaURL + "/" + key
 }

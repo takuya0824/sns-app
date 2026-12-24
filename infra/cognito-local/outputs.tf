@@ -18,12 +18,3 @@ output "jwks_url" {
   value = "https://cognito-idp.${var.region}.amazonaws.com/${aws_cognito_user_pool.this.id}/.well-known/jwks.json"
 }
 
-# .env の S3_BUCKET
-output "images_bucket" {
-  value = aws_s3_bucket.images.bucket
-}
-
-# .env の MEDIA_URL（画像を表示する URL の先頭）
-output "media_url" {
-  value = "https://${aws_cloudfront_distribution.images.domain_name}"
-}
