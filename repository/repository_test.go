@@ -83,7 +83,7 @@ func mustCreateUser(t *testing.T, r *Repository, sub, displayName string) *model
 
 func mustCreatePost(t *testing.T, r *Repository, userID int, content string) int {
 	t.Helper()
-	id, err := r.CreatePost(content, userID)
+	id, err := r.CreatePost(content, "", userID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,6 +298,27 @@ func TestCreatePostAndSearch(t *testing.T) {
 	}
 }
 
+func TestCreatePost_Image(t *testing.T) {
+	r := setup(t)
+	u := mustCreateUser(t, r, "sub-1", "A")
+	// 画像だけの投稿（本文は空）
+	id, err := r.CreatePost("", "users/1/post/a.png", u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	posts, err := r.SearchPostAll(u.ID, false)
+	if err != nil || len(posts) != 1 || posts[0].ImageKey != "users/1/post/a.png" || posts[0].Content != "" {
+		t.Errorf("SearchPostAll = %+v, %v", posts, err)
+	}
+	if got, err := r.SearchPost(id, u.ID); err != nil || got.ImageKey != "users/1/post/a.png" {
+		t.Errorf("SearchPost = %+v, %v", got, err)
+	}
+	if _, key, err := r.FindPostOwner(id); err != nil || key != "users/1/post/a.png" {
+		t.Errorf("FindPostOwner の画像のキー = %q, %v", key, err)
+	}
+}
+
 func TestSearchPostAll_Empty(t *testing.T) {
 	r := setup(t)
 	posts, err := r.SearchPostAll(1, false)
@@ -317,7 +338,7 @@ func TestSearchPost_NotFound(t *testing.T) {
 func TestCreatePost_UnknownUser(t *testing.T) {
 	r := setup(t)
 	// posts.user_id には users への外部キーがある
-	if _, err := r.CreatePost("x", 999); err == nil {
+	if _, err := r.CreatePost("x", "", 999); err == nil {
 		t.Error("いないユーザーの投稿を作れた")
 	}
 }
@@ -327,10 +348,10 @@ func TestFindPostOwner(t *testing.T) {
 	u := mustCreateUser(t, r, "sub-1", "A")
 	id := mustCreatePost(t, r, u.ID, "x")
 
-	if owner, err := r.FindPostOwner(id); err != nil || owner != u.ID {
-		t.Errorf("FindPostOwner = %d, %v, want %d", owner, err, u.ID)
+	if owner, key, err := r.FindPostOwner(id); err != nil || owner != u.ID || key != "" {
+		t.Errorf("FindPostOwner = %d, %q, %v, want %d, 空", owner, key, err, u.ID)
 	}
-	if _, err := r.FindPostOwner(id + 1); !errors.Is(err, ErrNotFound) {
+	if _, _, err := r.FindPostOwner(id + 1); !errors.Is(err, ErrNotFound) {
 		t.Errorf("ない投稿: err = %v, want ErrNotFound", err)
 	}
 }

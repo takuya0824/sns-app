@@ -19,7 +19,7 @@ var imageExtensions = map[string]string{
 }
 
 // 画像の用途。キーは users/{ユーザー ID}/{用途}/ の下に置く
-var imageKinds = map[string]bool{"avatar": true, "cover": true}
+var imageKinds = map[string]bool{"avatar": true, "cover": true, "post": true}
 
 func imagePrefix(userID int, kind string) string {
 	return fmt.Sprintf("users/%d/%s/", userID, kind)
@@ -42,7 +42,7 @@ func (h *Handler) CreateUpload(c *gin.Context) {
 		return
 	}
 	if !imageKinds[req.Kind] {
-		c.String(http.StatusBadRequest, "kind は avatar か cover を指定してください")
+		c.String(http.StatusBadRequest, "kind は avatar・cover・post のどれかを指定してください")
 		return
 	}
 	ext, ok := imageExtensions[req.ContentType]
@@ -108,8 +108,13 @@ func (h *Handler) withUserURLs(u *model.User) {
 	u.CoverURL = h.imageURL(u.CoverKey)
 }
 
+func (h *Handler) withPostURL(p *model.Post) {
+	p.AuthorAvatarURL = h.imageURL(p.AuthorAvatarKey)
+	p.ImageURL = h.imageURL(p.ImageKey)
+}
+
 func (h *Handler) withPostURLs(posts []model.Post) {
 	for i := range posts {
-		posts[i].AuthorAvatarURL = h.imageURL(posts[i].AuthorAvatarKey)
+		h.withPostURL(&posts[i])
 	}
 }

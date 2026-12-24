@@ -16,6 +16,7 @@ func TestCreateUpload(t *testing.T) {
 	}{
 		{"avatar", "image/png", "png"},
 		{"cover", "image/jpeg", "jpg"},
+		{"post", "image/png", "png"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.kind, func(t *testing.T) {
@@ -66,7 +67,7 @@ func TestCreateUpload_Errors(t *testing.T) {
 		fail  string
 		want  int
 	}{
-		{"kind が不正", `{"kind":"post","content_type":"image/png"}`, true, nil, "", http.StatusBadRequest},
+		{"kind が不正", `{"kind":"banner","content_type":"image/png"}`, true, nil, "", http.StatusBadRequest},
 		{"画像の種類が不正", `{"kind":"avatar","content_type":"image/gif"}`, true, nil, "", http.StatusBadRequest},
 		{"JSON でない", `kind=avatar`, true, nil, "", http.StatusBadRequest},
 		{"ログインしていない", `{"kind":"avatar","content_type":"image/png"}`, false, nil, "", http.StatusUnauthorized},
@@ -227,5 +228,95 @@ func TestImageURLs(t *testing.T) {
 	decodeJSON(t, s.do(http.MethodGet, "/posts/"+strconv.Itoa(post.ID), "", withCookie(token)), &detail)
 	if detail.AuthorAvatarURL != wantURL {
 		t.Errorf("GET /posts/{id} = %+v", detail)
+	}
+}
+
+func TestPostImage(t *testing.T) {
+	s := newTestServer(t)
+	me, token := s.login("sub-1", "a@example.com", "A")
+	key := imagePrefix(me.ID, "post") + "p.png"
+	s.storage.objects[key] = true
+
+	// 画像だけの投稿（本文は空）
+	rec := s.do(http.MethodPost, "/posts", `{"content":" ","image_key":"`+key+`"}`, withCookie(token))
+	assertStatus(t, rec, http.StatusCreated)
+	var created struct {
+		ID int `json:"id"`
+	}
+	decodeJSON(t, rec, &created)
+	if p := s.store.posts[created.ID]; p.ImageKey != key || p.Content != "" {
+		t.Errorf("保存した投稿 = %+v", p)
+	}
+
+	// 一覧・詳細に画像の URL が付く（キーは出さない）
+	wantURL := "https://img.test/" + key
+	var posts []map[string]any
+	decodeJSON(t, s.do(http.MethodGet, "/posts", "", withCookie(token)), &posts)
+	if len(posts) != 1 || posts[0]["image_url"] != wantURL {
+		t.Errorf("GET /posts = %v", posts)
+	}
+	if _, ok := posts[0]["image_key"]; ok {
+		t.Error("キーを出している")
+	}
+	var detail model.Post
+	decodeJSON(t, s.do(http.MethodGet, "/posts/"+strconv.Itoa(created.ID), "", withCookie(token)), &detail)
+	if detail.ImageURL != wantURL {
+		t.Errorf("GET /posts/{id} の image_url = %q, want %q", detail.ImageURL, wantURL)
+	}
+
+	// 画像のある投稿は、本文を空にして更新できる（画像はそのまま）
+	assertStatus(t, s.do(http.MethodPut, "/posts/"+strconv.Itoa(created.ID), `{"content":""}`, withCookie(token)), http.StatusOK)
+	if p := s.store.posts[created.ID]; p.ImageKey != key {
+		t.Errorf("更新で画像が変わった: %+v", p)
+	}
+
+	// 削除すると、画像も S3 から消す
+	assertStatus(t, s.do(http.MethodDelete, "/posts/"+strconv.Itoa(created.ID), "", withCookie(token)), http.StatusOK)
+	if len(s.storage.deleted) != 1 || s.storage.deleted[0] != key {
+		t.Errorf("消した画像 = %v, want [%s]", s.storage.deleted, key)
+	}
+}
+
+func TestPostImage_DeleteFails(t *testing.T) {
+	s := newTestServer(t)
+	me, token := s.login("sub-1", "a@example.com", "A")
+	p := s.store.addPost(me.ID, "x")
+	p.ImageKey = imagePrefix(me.ID, "post") + "p.png"
+	s.store.posts[p.ID] = p
+	s.storage.fail["Delete"] = errFake
+
+	// 画像の削除に失敗しても、投稿の削除は成功する（ログに残すだけ）
+	assertStatus(t, s.do(http.MethodDelete, "/posts/"+strconv.Itoa(p.ID), "", withCookie(token)), http.StatusOK)
+	if _, ok := s.store.posts[p.ID]; ok {
+		t.Error("投稿が消えていない")
+	}
+}
+
+func TestCreatePost_ImageErrors(t *testing.T) {
+	tests := []struct {
+		name string
+		key  string // {me}・{other} はユーザー ID
+		want int
+	}{
+		{"本文も画像もない", "", http.StatusBadRequest},
+		{"他人のフォルダの画像", "users/{other}/post/x.png", http.StatusBadRequest},
+		{"用途のちがうフォルダの画像", "users/{me}/avatar/x.png", http.StatusBadRequest},
+		{"アップロードされていない", "users/{me}/post/missing.png", http.StatusBadRequest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newTestServer(t)
+			me, token := s.login("sub-1", "a@example.com", "A")
+			other := s.store.addUser("sub-2", "b@example.com", "B")
+			key := strings.NewReplacer("{me}", strconv.Itoa(me.ID), "{other}", strconv.Itoa(other.ID)).Replace(tt.key)
+			if key != "" && !strings.Contains(key, "missing") {
+				s.storage.objects[key] = true
+			}
+
+			assertStatus(t, s.do(http.MethodPost, "/posts", `{"content":"","image_key":"`+key+`"}`, withCookie(token)), tt.want)
+			if len(s.store.posts) != 0 {
+				t.Error("投稿が作られた")
+			}
+		})
 	}
 }

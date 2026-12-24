@@ -10,23 +10,23 @@ import (
 
 // 投稿と、投稿者の表示名・プロフィール画像のキーを取得する SELECT
 const selectPost = `
-SELECT p.id, p.content, p.user_id, u.display_name, u.avatar_key, p.created_at, p.updated_at
+SELECT p.id, p.content, p.image_key, p.user_id, u.display_name, u.avatar_key, p.created_at, p.updated_at
 FROM posts p
 JOIN users u ON u.id = p.user_id`
 
 // 1 行を Post に読み込む（*sql.Row と *sql.Rows のどちらでも使う）
 func scanPost(row interface{ Scan(...any) error }, viewerID int) (model.Post, error) {
 	var post model.Post
-	err := row.Scan(&post.ID, &post.Content, &post.UserID, &post.AuthorName, &post.AuthorAvatarKey, &post.CreatedAt, &post.UpdatedAt)
+	err := row.Scan(&post.ID, &post.Content, &post.ImageKey, &post.UserID, &post.AuthorName, &post.AuthorAvatarKey, &post.CreatedAt, &post.UpdatedAt)
 	post.IsMine = post.UserID == viewerID
 	return post, err
 }
 
-// 投稿の新規登録
-func (r *Repository) CreatePost(content string, userID int) (int, error) {
-	query := "INSERT INTO posts (content, user_id) VALUES (?, ?)"
+// 投稿の新規登録。imageKey は画像がなければ空
+func (r *Repository) CreatePost(content, imageKey string, userID int) (int, error) {
+	query := "INSERT INTO posts (content, image_key, user_id) VALUES (?, ?, ?)"
 
-	result, err := r.db.Exec(query, content, userID)
+	result, err := r.db.Exec(query, content, imageKey, userID)
 	if err != nil {
 		log.Printf("投稿の新規登録に失敗しました: %v", err)
 		return 0, fmt.Errorf("投稿の新規登録に失敗しました: %w", err)
@@ -96,18 +96,17 @@ func (r *Repository) SearchPost(id int, viewerID int) (model.Post, error) {
 	return post, nil
 }
 
-// 投稿者の ID を取得する。投稿がなければ ErrNotFound
-func (r *Repository) FindPostOwner(id int) (int, error) {
-	var userID int
-	err := r.db.QueryRow("SELECT user_id FROM posts WHERE id = ?", id).Scan(&userID)
+// 投稿者の ID と、投稿の画像のキーを取得する（更新・削除の前に使う）。投稿がなければ ErrNotFound
+func (r *Repository) FindPostOwner(id int) (userID int, imageKey string, err error) {
+	err = r.db.QueryRow("SELECT user_id, image_key FROM posts WHERE id = ?", id).Scan(&userID, &imageKey)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, ErrNotFound
+		return 0, "", ErrNotFound
 	}
 	if err != nil {
 		log.Printf("投稿者の取得に失敗しました: %v", err)
-		return 0, fmt.Errorf("投稿者の取得に失敗しました: %w", err)
+		return 0, "", fmt.Errorf("投稿者の取得に失敗しました: %w", err)
 	}
-	return userID, nil
+	return userID, imageKey, nil
 }
 
 // 投稿の更新（投稿者の確認は呼び出し側で行う）

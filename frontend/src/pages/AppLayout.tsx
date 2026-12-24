@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet, useNavigate, useOutletContext } from 'react-router';
+import { Link, NavLink, Outlet, useOutletContext } from 'react-router';
 import { logout } from '../api/endpoints';
 import type { Me } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
@@ -32,7 +32,6 @@ const NAV = [
 // ログインしているときの画面の枠（ヘッダーと左の列）。中身は URL ごとの画面（Outlet）
 export function AppLayout({ session }: { session: Session }) {
   const { signOut } = useAuth();
-  const navigate = useNavigate();
   const toast = useToast();
   const { me, setMe } = useMe();
   // 表示名が未設定（表示名の機能より前に登録したユーザー）なら、設定するまで閉じられないダイアログを出す
@@ -41,11 +40,10 @@ export function AppLayout({ session }: { session: Session }) {
 
   // API でセッションを取り消してから、画面をログアウトの状態にする。
   // 失敗したら Cookie が残っている可能性があるので、ログインしたままにする（Cookie は JavaScript から消せない）。
-  // 次にログインした人が前の画面（/following など）から始まらないよう、URL は / に戻す
+  // ログアウトすると、App が URL を / に戻す
   const handleLogout = async () => {
     try {
       await logout();
-      navigate('/', { replace: true });
       signOut();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'ログアウトできませんでした');
