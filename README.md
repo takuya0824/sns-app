@@ -290,6 +290,25 @@ terraform destroy
 
 RDS のスナップショットは残さず、S3 のバケット・ECR のイメージも中身ごと消す。次に作るときは、DB は空から始まる。
 
+消したら、GitHub の変数 `AWS_DEPLOY_ROLE_ARN` も消す（残っていると、`main` への push でデプロイが動いて失敗する）。
+
+### GitHub Actions でデプロイする
+
+`main` への push でデプロイさせるには、`terraform output` の値を GitHub のリポジトリの変数と Secret に登録する（デプロイの動きは「CI/CD」）。
+
+```bash
+cd infra/terraform
+terraform output -raw github_variables   # → 変数（AWS_DEPLOY_ROLE_ARN・ECR_REPOSITORY_URL・ECS_CLUSTER・ECS_SERVICE・FRONTEND_BUCKET・CLOUDFRONT_DISTRIBUTION_ID）
+terraform output -raw aws_account_id     # → Secret の AWS_ACCOUNT_ID
+```
+
+変数のロールの ARN などにはアカウント ID が入り、Actions のログは誰でも読める。アカウント ID を Secret にも登録すると、ログのどこに出ても `***` に置き換わる。Secret が未登録なら、デプロイは止まる。
+
+```bash
+terraform output -raw github_variables | while IFS='=' read -r name value; do gh variable set "$name" --body "$value"; done
+terraform output -raw aws_account_id | gh secret set AWS_ACCOUNT_ID
+```
+
 ## API
 
 | メソッド | パス | 認証 | 内容 |
@@ -359,13 +378,22 @@ npm run build       # 型チェック + dist/ へのビルド
 npm run preview     # ビルドしたものを確認する（ポートは 5174。開発サーバーと同時には起動できない）
 ```
 
-## CI
+## CI/CD
 
 `.github/workflows/test.yml` が、`develop`・`main` への PR のうち、Go のコード・`go.mod`・`go.sum`・`db/init/`・このワークフローを変えたものについて、MySQL を立てて `gofmt` の確認・`go vet`・`go test -race ./...` を実行する。CI では `repository` のテストをスキップせず、DB の設定がなければ失敗する。
 
 `.github/workflows/frontend.yml` が、`develop`・`main` への PR のうち、`frontend/`・このワークフローを変えたものについて、Node.js 22 で `npm ci` と `npm run build`（型チェックを含む）を実行する。
 
-どちらもデプロイは行わない。
+`main` への push（リリース PR のマージ）では、テスト・ビルドの後にデプロイする。デプロイするのは、GitHub の変数 `AWS_DEPLOY_ROLE_ARN` などを登録しているとき（AWS 環境があるとき）だけで、ないときはスキップする。
+
+| ワークフロー | `main` への push で動く変更 | デプロイ |
+|---|---|---|
+| `test.yml` | Go のコード・`go.mod`・`go.sum`・`Dockerfile`・`.dockerignore`・このワークフロー | ARM64 のランナーでイメージをビルドし、ECR に `latest` で push する。ECS のサービスのタスクを入れ替え、安定するまで待つ（新しいタスクが起動しなければ、サーキットブレーカーが前のタスクに戻す） |
+| `frontend.yml` | `frontend/`・このワークフロー | 画面をビルドして S3 に置き、CloudFront のキャッシュを消す |
+
+- AWS には GitHub の OIDC で入る（アクセスキーを置かない）。ロールは `main` のワークフローからだけ使え、できるのはイメージの push・ECS の更新・画面の配置・キャッシュの削除だけ
+- ビルドは AWS にログインする前に済ませ、アクションはコミットのハッシュで指定する
+- Terraform とスキーマの変更（`db/init/`）は自動では当てない（手元で `terraform apply` と、スキーマのタスクを動かす）
 
 ## ライセンス
 
