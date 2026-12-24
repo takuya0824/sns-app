@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Link } from 'react-router';
 import { followUser, unfollowUser, updatePost } from '../api/endpoints';
 import type { Post } from '../api/types';
 import { useAutosize } from '../hooks/useAutosize';
@@ -32,6 +33,7 @@ export function PostCard({ post, now, highlighted, onUpdated, onRequestDelete, o
   useAutosize(textareaRef, draft);
 
   const userName = post.author_name || UNNAMED_USER;
+  const profilePath = `/profile/${post.user_id}`;
   const edited = post.updated_at !== post.created_at;
   const draftCount = countChars(draft);
   const canSave = draft.trim().length > 0 && draftCount <= MAX_POST_LENGTH && draft.trim() !== post.content && !saving;
@@ -115,10 +117,15 @@ export function PostCard({ post, now, highlighted, onUpdated, onRequestDelete, o
 
   return (
     <article className={`${styles.card} ${highlighted ? styles.highlight : ''}`} aria-label={`${userName} の投稿`}>
-      <Avatar seed={post.user_id} label={userName} />
+      {/* アバターと名前を押すと、投稿者のプロフィールへ移る（アバターは名前と同じリンクなので、読み上げとタブ移動からは外す） */}
+      <Link to={profilePath} className={styles.avatarLink} tabIndex={-1} aria-hidden="true">
+        <Avatar seed={post.user_id} label={userName} />
+      </Link>
       <div className={styles.body}>
         <header className={styles.header}>
-          <span className={styles.name}>{userName}</span>
+          <Link to={profilePath} className={styles.name}>
+            {userName}
+          </Link>
           {post.is_mine && <span className={styles.you}>あなた</span>}
           <span className={styles.meta}>
             <time dateTime={post.created_at} title={absoluteTime(post.created_at)}>

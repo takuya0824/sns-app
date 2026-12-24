@@ -82,14 +82,26 @@ func (f *fakeStore) CreateUser(sub, email, displayName string) (*model.User, err
 	return f.FindUserBySub(sub)
 }
 
-func (f *fakeStore) UpdateDisplayName(userID int, displayName string) error {
-	if err := f.fail["UpdateDisplayName"]; err != nil {
+func (f *fakeStore) UpdateProfile(userID int, displayName, bio string) error {
+	if err := f.fail["UpdateProfile"]; err != nil {
 		return err
 	}
 	if u := f.userByID(userID); u != nil {
 		u.DisplayName = displayName
+		u.Bio = bio
 	}
 	return nil
+}
+
+func (f *fakeStore) FindProfile(id, viewerID int) (*model.Profile, error) {
+	if err := f.fail["FindProfile"]; err != nil {
+		return nil, err
+	}
+	u := f.userByID(id)
+	if u == nil {
+		return nil, repository.ErrNotFound
+	}
+	return &model.Profile{ID: u.ID, DisplayName: u.DisplayName, Bio: u.Bio, IsFollowing: f.follows[[2]int{viewerID, id}]}, nil
 }
 
 func (f *fakeStore) RecordSignOut(sub string) error {
@@ -149,6 +161,23 @@ func (f *fakeStore) SearchPostAll(viewerID int, followingOnly bool) ([]model.Pos
 		posts = append(posts, p)
 	}
 	sort.Slice(posts, func(i, j int) bool { return posts[i].ID > posts[j].ID })
+	return posts, nil
+}
+
+func (f *fakeStore) SearchUserPosts(userID, viewerID int) ([]model.Post, error) {
+	if err := f.fail["SearchUserPosts"]; err != nil {
+		return nil, err
+	}
+	all, err := f.SearchPostAll(viewerID, false)
+	if err != nil {
+		return nil, err
+	}
+	posts := make([]model.Post, 0, len(all))
+	for _, p := range all {
+		if p.UserID == userID {
+			posts = append(posts, p)
+		}
+	}
 	return posts, nil
 }
 

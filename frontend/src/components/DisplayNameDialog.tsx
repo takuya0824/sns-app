@@ -8,35 +8,23 @@ import { useToast } from './Toast';
 import styles from './ConfirmDialog.module.css';
 
 type Props = {
-  open: boolean;
   me: Me;
-  // 表示名が未設定のときは閉じられないようにする
-  required: boolean;
   onSaved: (me: Me) => void;
-  onClose: () => void;
 };
 
-export function DisplayNameDialog({ open, me, required, onSaved, onClose }: Props) {
+// 表示名が未設定のユーザーに、設定を求めるダイアログ（設定するまで閉じられない）。
+// 表示を始めたら開き、保存したら呼び出し側が外す
+export function DisplayNameDialog({ me, onSaved }: Props) {
   const toast = useToast();
   const ref = useRef<HTMLDialogElement>(null);
-  const [value, setValue] = useState(me.display_name);
+  const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) {
-      setValue(me.display_name);
-      setError(null);
-      dialog.showModal();
-    }
-    if (!open && dialog.open) dialog.close();
-  }, [open, me.display_name]);
-
-  const close = () => {
-    if (!required && !busy) onClose();
-  };
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -46,7 +34,8 @@ export function DisplayNameDialog({ open, me, required, onSaved, onClose }: Prop
     }
     setBusy(true);
     try {
-      const updated = await updateMe(value.trim());
+      // 自己紹介は今の値のまま送る（PUT /me は両方を置き換える）
+      const updated = await updateMe(value.trim(), me.bio);
       onSaved(updated);
       toast.success('表示名を保存しました');
     } catch (err) {
@@ -61,21 +50,14 @@ export function DisplayNameDialog({ open, me, required, onSaved, onClose }: Prop
       ref={ref}
       className={styles.dialog}
       aria-labelledby="display-name-title"
-      onCancel={(e) => {
-        e.preventDefault();
-        close();
-      }}
-      onClick={(e) => {
-        if (e.target === ref.current) close();
-      }}
+      // Esc で閉じない
+      onCancel={(e) => e.preventDefault()}
     >
       <form className={styles.body} onSubmit={submit} noValidate>
         <h2 id="display-name-title" className={styles.title}>
-          {required ? '表示名を設定してください' : '表示名を変更'}
+          表示名を設定してください
         </h2>
-        <p className={styles.description}>
-          {required ? '投稿に表示される名前です。あとから変更できます。' : '投稿に表示される名前です。'}
-        </p>
+        <p className={styles.description}>投稿に表示される名前です。あとからプロフィールで変更できます。</p>
         <div style={{ marginTop: 20 }}>
           <TextField
             label="表示名"
@@ -91,11 +73,6 @@ export function DisplayNameDialog({ open, me, required, onSaved, onClose }: Prop
           />
         </div>
         <div className={styles.actions}>
-          {!required && (
-            <Button variant="secondary" onClick={close} disabled={busy}>
-              キャンセル
-            </Button>
-          )}
           <Button type="submit" loading={busy}>
             保存
           </Button>

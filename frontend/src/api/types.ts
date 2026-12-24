@@ -21,6 +21,17 @@ export type Me = {
   id: number;
   // 未設定なら空文字
   display_name: string;
+  // 自己紹介。未設定なら空文字
+  bio: string;
+};
+
+// Go の model.Profile に対応する（GET /users/{id}）。メールアドレスは含まない
+export type Profile = {
+  id: number;
+  display_name: string;
+  bio: string;
+  // ログインしているユーザーがフォローしているか
+  is_following: boolean;
 };
 
 export type LoginResponse = {

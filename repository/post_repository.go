@@ -50,7 +50,17 @@ func (r *Repository) SearchPostAll(viewerID int, followingOnly bool) ([]model.Po
 	if followingOnly {
 		query += " WHERE f.follower_id IS NOT NULL"
 	}
-	rows, err := r.db.Query(query+" ORDER BY p.id DESC", viewerID)
+	return r.searchPosts(query+" ORDER BY p.id DESC", viewerID)
+}
+
+// あるユーザーの投稿の一覧（新しい順）
+func (r *Repository) SearchUserPosts(userID, viewerID int) ([]model.Post, error) {
+	return r.searchPosts(selectPost+" WHERE p.user_id = ? ORDER BY p.id DESC", viewerID, userID)
+}
+
+// 一覧の SELECT を実行して読み込む。viewerID は selectPost の 1 つ目の ? に、args はその後ろの ? に渡す
+func (r *Repository) searchPosts(query string, viewerID int, args ...any) ([]model.Post, error) {
+	rows, err := r.db.Query(query, append([]any{viewerID}, args...)...)
 	if err != nil {
 		log.Printf("投稿の一覧検索に失敗しました: %v", err)
 		return nil, fmt.Errorf("投稿の一覧検索に失敗しました: %w", err)

@@ -46,8 +46,26 @@
 }
 
 .name {
+  color: inherit;
   font-weight: 700;
   white-space: nowrap;
+  text-decoration: none;
+}
+
+.name:hover {
+  text-decoration: underline;
+}
+
+.avatarLink {
+  display: flex;
+  text-decoration: none;
+  align-self: flex-start;
+  border-radius: 50%;
+  transition: transform 0.15s;
+}
+
+.avatarLink:hover {
+  transform: scale(1.06);
 }
 
 .you {

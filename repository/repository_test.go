@@ -137,20 +137,88 @@ func TestFindUserBySub_NotFound(t *testing.T) {
 	}
 }
 
-func TestUpdateDisplayName(t *testing.T) {
+func TestUpdateProfile(t *testing.T) {
 	r := setup(t)
 	u := mustCreateUser(t, r, "sub-1", "")
 	other := mustCreateUser(t, r, "sub-2", "B")
 
-	if err := r.UpdateDisplayName(u.ID, "じろう"); err != nil {
+	if err := r.UpdateProfile(u.ID, "じろう", "よろしく😀\n2行目"); err != nil {
 		t.Fatal(err)
 	}
 
-	if got, _ := r.FindUserBySub("sub-1"); got.DisplayName != "じろう" {
-		t.Errorf("display_name = %q, want じろう", got.DisplayName)
+	if got, _ := r.FindUserBySub("sub-1"); got.DisplayName != "じろう" || got.Bio != "よろしく😀\n2行目" {
+		t.Errorf("(display_name, bio) = (%q, %q), want (じろう, よろしく😀\\n2行目)", got.DisplayName, got.Bio)
 	}
-	if got, _ := r.FindUserBySub("sub-2"); got.DisplayName != other.DisplayName {
-		t.Error("ほかのユーザーの表示名が変わった")
+	if got, _ := r.FindUserBySub("sub-2"); got.DisplayName != other.DisplayName || got.Bio != "" {
+		t.Error("ほかのユーザーのプロフィールが変わった")
+	}
+}
+
+func TestFindProfile(t *testing.T) {
+	r := setup(t)
+	me := mustCreateUser(t, r, "sub-1", "A")
+	other := mustCreateUser(t, r, "sub-2", "B")
+	if err := r.UpdateProfile(other.ID, "B", "こんにちは"); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := r.FindProfile(other.ID, me.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := model.Profile{ID: other.ID, DisplayName: "B", Bio: "こんにちは", IsFollowing: false}
+	if *got != want {
+		t.Errorf("FindProfile = %+v, want %+v", *got, want)
+	}
+
+	if err := r.Follow(me.ID, other.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := r.FindProfile(other.ID, me.ID); !got.IsFollowing {
+		t.Error("フォローしているのに is_following が false")
+	}
+	// フォローは向きがある（相手から見た自分はフォローしていない）
+	if got, _ := r.FindProfile(me.ID, other.ID); got.IsFollowing {
+		t.Error("フォローされているだけなのに is_following が true")
+	}
+
+	if _, err := r.FindProfile(other.ID+100, me.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("いないユーザー: err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestSearchUserPosts(t *testing.T) {
+	r := setup(t)
+	me := mustCreateUser(t, r, "sub-1", "A")
+	other := mustCreateUser(t, r, "sub-2", "B")
+	first := mustCreatePost(t, r, other.ID, "1 つ目")
+	mustCreatePost(t, r, me.ID, "自分の投稿")
+	second := mustCreatePost(t, r, other.ID, "2 つ目")
+
+	posts, err := r.SearchUserPosts(other.ID, me.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(posts) != 2 || posts[0].ID != second || posts[1].ID != first {
+		t.Fatalf("投稿 = %+v, want その人の投稿だけを新しい順に", posts)
+	}
+	if posts[0].AuthorName != "B" || posts[0].IsMine || posts[0].IsFollowing {
+		t.Errorf("投稿 = %+v, want author_name=B, is_mine=false, is_following=false", posts[0])
+	}
+
+	// 自分の投稿は is_mine になる
+	mine, err := r.SearchUserPosts(me.ID, me.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mine) != 1 || !mine[0].IsMine {
+		t.Errorf("自分の投稿 = %+v", mine)
+	}
+
+	// 投稿のないユーザーは空のスライス（JSON で [] になる）
+	empty := mustCreateUser(t, r, "sub-3", "C")
+	if posts, err := r.SearchUserPosts(empty.ID, me.ID); err != nil || posts == nil || len(posts) != 0 {
+		t.Errorf("投稿のないユーザー = %#v, %v", posts, err)
 	}
 }
 

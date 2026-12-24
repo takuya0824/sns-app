@@ -7,16 +7,17 @@
 - メールアドレス・パスワード・表示名でのユーザー登録（確認コードをメールで送り、入力するとそのままログインする）、ログイン・ログアウト。ログインの有効期限が切れると、自動でログイン画面に戻る
 - 投稿の一覧・詳細・作成・更新・削除（ログインが必要）。投稿者はトークンから決まり、編集・削除は投稿者本人だけができる
 - タイムライン（新しい順、相対時刻の表示、タブに戻ったときに自動で再読み込み）。「すべて」と「フォロー中」を切り替えられる
-- ほかのユーザーのフォロー・フォローの解除（投稿のカードから）。「フォロー中」には、フォローしている人の投稿だけが出る
+- ほかのユーザーのフォロー・フォローの解除（投稿のカードとプロフィールから）。「フォロー中」には、フォローしている人の投稿だけが出る
+- ユーザーのプロフィール（`/profile/{id}`。表示名・自己紹介・そのユーザーの投稿）。投稿者の名前やアバターから開ける。自分のプロフィールでは表示名と自己紹介を編集でき（`/edit-profile`）、他人のプロフィールではフォローできる
 - 投稿の文字数のカウンター、その場での編集、確認ダイアログ付きの削除。⌘ / Ctrl + Enter で投稿・保存、Esc で編集の取り消し
-- 表示名の確認・変更（未設定のユーザーには設定を促す）
+- 表示名が未設定のユーザーには、設定を促す
 - ライト / ダークモード（OS の設定に合わせる）とスマートフォンの幅に対応
 
 ## 技術スタック
 
 | レイヤー | 技術 | バージョン |
 |---|---|---|
-| フロントエンド | React / TypeScript / Vite、CSS Modules | React 19 / TypeScript 7 / Vite 8 |
+| フロントエンド | React / TypeScript / Vite、React Router、CSS Modules | React 19 / TypeScript 7 / Vite 8 / React Router 8 |
 | バックエンド | Go / Gin | Go 1.27 / Gin 1.12 |
 | データベース | MySQL（ローカルは Docker Compose） | 8.4 |
 | 認証 | Amazon Cognito（aws-sdk-go）、JWT の検証（golang-jwt / keyfunc） | aws-sdk-go v1.55 / jwt v5 / keyfunc v2 |
@@ -35,8 +36,9 @@ sns-app/
 │   ├── handler.go           # ルーティング・CSRF 対策（Origin の確認）・DB と Cognito のインターフェース
 │   ├── auth_handler.go      # /signup・/confirmcode・/login・/logout
 │   ├── current_user.go      # トークンの検証（ログアウト済みの拒否を含む）と、リクエストしたユーザーの取得・登録
-│   ├── me_handler.go        # /me（表示名の確認・変更）
+│   ├── me_handler.go        # /me（自分の情報の確認、表示名・自己紹介の変更）
 │   ├── post_handler.go      # /posts の CRUD（編集・削除は投稿者本人だけ）
+│   ├── user_handler.go      # /users/{id}（プロフィール）と /users/{id}/posts（そのユーザーの投稿）
 │   ├── follow_handler.go    # /users/{id}/follow（フォロー・解除）
 │   └── *_test.go            # ハンドラーのテスト（DB と Cognito は偽物）
 ├── util/
@@ -49,7 +51,7 @@ sns-app/
 │   ├── follow_repository.go # follows テーブルへの SQL
 │   └── repository_test.go   # テスト（本物の MySQL を使う）
 ├── model/
-│   ├── user.go              # User 構造体と表示名のチェック
+│   ├── user.go              # User・Profile 構造体と、表示名・自己紹介のチェック
 │   └── post.go              # Post 構造体
 ├── db/
 │   ├── init/                # MySQL の初回起動時に実行する SQL（テーブル作成）
@@ -58,12 +60,12 @@ sns-app/
 │   ├── vite.config.ts       # 開発サーバー（/api を API へ転送）
 │   └── src/
 │       ├── main.tsx         # 入口
-│       ├── App.tsx          # ログイン状態で画面を切り替える
+│       ├── App.tsx          # URL ごとの画面（ログインしていなければログイン画面）
 │       ├── api/             # API の呼び出し（client.ts: 共通処理、endpoints.ts: 各 API）
 │       ├── auth/            # ログイン状態（メールアドレスと有効期限）の保存と管理
-│       ├── pages/           # AuthPage（ログイン・登録・確認）、TimelinePage
-│       ├── components/      # ボタン・入力欄・投稿カード・トースト・確認ダイアログなど
-│       ├── hooks/           # usePosts（一覧の取得）、useMe、useAutosize
+│       ├── pages/           # AuthPage（ログイン・登録・確認）、AppLayout（ヘッダーと左の列）、TimelinePage（/・/following）、ProfilePage（/profile/{id}）、EditProfilePage（/edit-profile）
+│       ├── components/      # ボタン・入力欄・投稿カードと一覧・トースト・確認ダイアログなど
+│       ├── hooks/           # usePosts（一覧の取得）、useMe、useNow、useAutosize
 │       ├── lib/             # 日時の表示、パスワードの条件、文字数
 │       └── styles/global.css # 色・余白などのデザインの基本
 ├── infra/                   # Cognito のユーザープールを作る Terraform
@@ -155,6 +157,7 @@ npm run dev
 - MySQL が起動していないと、API は起動直後に終了する
 - `db/init/` の SQL は、MySQL のボリュームが空のとき（初回起動時）だけ実行される。作り直すときは `docker compose down -v` でボリュームごと消す
 - 画面は `/api/posts` のような相対パスで API を呼ぶ。`frontend/vite.config.ts` のプロキシが `/api` を外して API へ転送するので、ブラウザから見ると同じオリジンになる
+- 画面の URL（`/profile/2` など）は React Router が扱う。開発サーバーは知らない URL にも `index.html` を返すので、どの画面で再読み込みしても開ける
 - フロントエンドの開発サーバーのポートは 5174 に固定している。使われていると、別のポートに切り替えずに起動が失敗する
 
 #### DB の変更を反映する
@@ -172,6 +175,7 @@ docker exec -i -e MYSQL_PWD="$DB_PASSWORD" sns-app-db \
 | `001_add_users.sql` | `users` テーブルを追加し、`posts.user_id` に外部キーを付ける。**既存の投稿はすべて削除する** |
 | `002_add_signed_out_at.sql` | `users` にログアウトした日時の列 `signed_out_at` を足す |
 | `003_add_follows.sql` | フォローの表 `follows` を足す |
+| `004_add_users_bio.sql` | `users` に自己紹介の列 `bio` を足す |
 
 ### 動作確認
 
@@ -199,13 +203,15 @@ curl -s -b cookies.txt http://localhost:8080/posts
 | `POST` | `/confirmcode` | 不要 | 確認コードの入力（`email`・`confirmation_code`） |
 | `POST` | `/login` | 不要 | ログイン（`email`・`password`）。アクセストークンを Cookie に入れ、本文では有効期限 `expires_at` を返す |
 | `POST` | `/logout` | 不要 | ログアウト。Cognito のセッションを取り消し、Cookie を消す。`204 No Content` |
-| `GET` | `/me` | 必要 | ログインしているユーザー（`id`・`email`・`display_name`） |
-| `PUT` | `/me` | 必要 | 表示名の変更（`display_name`、1〜30 文字） |
+| `GET` | `/me` | 必要 | ログインしているユーザー（`id`・`email`・`display_name`・`bio`） |
+| `PUT` | `/me` | 必要 | 表示名と自己紹介の変更（`display_name` は 1〜30 文字、`bio` は 160 文字まで）。両方を置き換えるので、`bio` を省くと空になる |
 | `GET` | `/posts` | 必要 | 投稿の一覧（新しい順）。各投稿に投稿者の表示名 `author_name`、自分の投稿かどうか `is_mine`、投稿者をフォローしているか `is_following` が付く。`?scope=following` を付けると、フォローしている人の投稿だけ（自分の投稿は入らない）。それ以外の `scope` は 400 |
 | `POST` | `/posts` | 必要 | 投稿の作成（`content`）。投稿者はトークンのユーザーになる |
 | `GET` | `/posts/{id}` | 必要 | 投稿の詳細。なければ 404 |
 | `PUT` | `/posts/{id}` | 必要 | 投稿の更新（`content`）。投稿者本人でなければ 403 |
 | `DELETE` | `/posts/{id}` | 必要 | 投稿の削除。投稿者本人でなければ 403 |
+| `GET` | `/users/{id}` | 必要 | プロフィール（`id`・`display_name`・`bio`・フォローしているか `is_following`）。メールアドレスは返さない。いなければ 404 |
+| `GET` | `/users/{id}/posts` | 必要 | そのユーザーの投稿の一覧（新しい順、形は `/posts` と同じ）。いなければ 404 |
 | `PUT` | `/users/{id}/follow` | 必要 | ユーザーをフォローする。`204 No Content`。すでにフォローしていても成功する。自分自身は 400、いないユーザーは 404 |
 | `DELETE` | `/users/{id}/follow` | 必要 | フォローを外す。`204 No Content`。フォローしていなくても成功する。いないユーザーは 404 |
 

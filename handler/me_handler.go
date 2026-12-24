@@ -18,7 +18,7 @@ func (h *Handler) GetMe(c *gin.Context) {
 	c.JSON(http.StatusOK, user)
 }
 
-// PUT /me — 表示名の変更
+// PUT /me — 表示名と自己紹介の変更（両方を置き換える。bio を省くと空になる）
 func (h *Handler) UpdateMe(c *gin.Context) {
 	user := h.currentUser(c)
 	if user == nil {
@@ -27,6 +27,7 @@ func (h *Handler) UpdateMe(c *gin.Context) {
 
 	var req struct {
 		DisplayName string `json:"display_name"`
+		Bio         string `json:"bio"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.String(http.StatusBadRequest, "リクエストの形式が不正です")
@@ -39,11 +40,18 @@ func (h *Handler) UpdateMe(c *gin.Context) {
 		return
 	}
 
-	if err := h.users.UpdateDisplayName(user.ID, displayName); err != nil {
-		c.String(http.StatusInternalServerError, "表示名の変更に失敗しました")
+	bio, ok := model.NormalizeBio(req.Bio)
+	if !ok {
+		c.String(http.StatusBadRequest, fmt.Sprintf("自己紹介は%d文字以内で入力してください", model.MaxBioLength))
+		return
+	}
+
+	if err := h.users.UpdateProfile(user.ID, displayName, bio); err != nil {
+		c.String(http.StatusInternalServerError, "プロフィールの変更に失敗しました")
 		return
 	}
 
 	user.DisplayName = displayName
+	user.Bio = bio
 	c.JSON(http.StatusOK, user)
 }

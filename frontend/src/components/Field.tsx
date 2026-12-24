@@ -1,4 +1,4 @@
-import { useId, useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { EyeIcon, EyeOffIcon } from './Icons';
 import styles from './Field.module.css';
 
@@ -21,6 +21,39 @@ export function TextField({ label, error, hint, id, className, ...rest }: Props)
       <input
         id={inputId}
         className={styles.input}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error || hint ? descId : undefined}
+        {...rest}
+      />
+      {(error || hint) && (
+        <div id={descId} className={error ? styles.error : styles.hint}>
+          {error ?? hint}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// 複数行の入力欄（自己紹介など）
+export function TextAreaField({
+  label,
+  error,
+  hint,
+  id,
+  ...rest
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; error?: string | null; hint?: ReactNode }) {
+  const autoId = useId();
+  const inputId = id ?? autoId;
+  const descId = `${inputId}-desc`;
+
+  return (
+    <div className={styles.field}>
+      <label htmlFor={inputId} className={styles.label}>
+        {label}
+      </label>
+      <textarea
+        id={inputId}
+        className={`${styles.input} ${styles.textarea}`}
         aria-invalid={error ? true : undefined}
         aria-describedby={error || hint ? descId : undefined}
         {...rest}

@@ -4,6 +4,9 @@ export const MAX_POST_LENGTH = 500;
 // 表示名の最大文字数（Go の model.MaxDisplayNameLength と同じ）
 export const MAX_DISPLAY_NAME_LENGTH = 30;
 
+// 自己紹介の最大文字数（Go の model.MaxBioLength と同じ）
+export const MAX_BIO_LENGTH = 160;
+
 // 表示名が未設定のときに出す名前
 export const UNNAMED_USER = '名前未設定';
 
