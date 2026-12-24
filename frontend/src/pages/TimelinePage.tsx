@@ -7,18 +7,16 @@ import { Composer } from '../components/Composer';
 import { EmptyText, PostList } from '../components/PostList';
 import { useNow } from '../hooks/useNow';
 import { usePosts } from '../hooks/usePosts';
-import { UNNAMED_USER } from '../lib/limits';
 import { useLayout } from './AppLayout';
 
 // タイムライン。/ はすべての投稿、/following はフォローしている人の投稿だけ
 export function TimelinePage({ scope }: { scope: Scope }) {
-  const { session, me } = useLayout();
+  const { me } = useLayout();
   const navigate = useNavigate();
   const fetchPosts = useCallback((signal: AbortSignal) => listPosts(scope, signal), [scope]);
   const list = usePosts(fetchPosts);
   const [highlightId, setHighlightId] = useState<number | null>(null);
   const [now, setNow] = useNow();
-  const myName = me?.display_name || (me ? UNNAMED_USER : session.email);
 
   const handlePosted = async (id: number) => {
     setHighlightId(id);
@@ -33,7 +31,7 @@ export function TimelinePage({ scope }: { scope: Scope }) {
 
   return (
     <>
-      <Composer userId={me?.id ?? 0} name={myName} avatarUrl={me?.avatar_url} loading={!me} onPosted={handlePosted} />
+      <Composer avatarUrl={me?.avatar_url} loading={!me} onPosted={handlePosted} />
       <PostList
         title={scope === 'following' ? 'フォロー中の人の投稿' : 'すべての投稿'}
         list={list}

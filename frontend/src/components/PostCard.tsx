@@ -105,7 +105,7 @@ export function PostCard({ post, now, highlighted, onUpdated, onRequestDelete }:
     <article className={`${styles.card} ${highlighted ? styles.highlight : ''}`} aria-label={`${userName} の投稿`}>
       {/* アバターと名前を押すと、投稿者のプロフィールへ移る（アバターは名前と同じリンクなので、読み上げとタブ移動からは外す） */}
       <Link to={profilePath} className={styles.avatarLink} tabIndex={-1} aria-hidden="true">
-        <Avatar seed={post.user_id} label={userName} src={post.author_avatar_url} />
+        <Avatar src={post.author_avatar_url} />
       </Link>
       <div className={styles.body}>
         <header className={styles.header}>

@@ -10,6 +10,7 @@ import { EmptyText, PostList } from '../components/PostList';
 import { useToast } from '../components/Toast';
 import { useNow } from '../hooks/useNow';
 import { usePosts } from '../hooks/usePosts';
+import { coverSrc, onCoverError } from '../lib/defaultImages';
 import { UNNAMED_USER } from '../lib/limits';
 import { useLayout } from './AppLayout';
 import styles from './ProfilePage.module.css';
@@ -79,17 +80,15 @@ export function ProfilePage() {
   return (
     <>
       <section className={styles.card} aria-label="プロフィール" aria-busy={!shown}>
-        {/* 読み込むまでは無地にする（グラデーションが一瞬出てから画像に変わらないように） */}
-        {!shown ? (
-          <div className={styles.banner} />
-        ) : shown.cover_url ? (
-          <img className={styles.banner} src={shown.cover_url} alt="" />
+        {/* 読み込むまでは無地にする（既定の画像が一瞬出てから画像に変わらないように） */}
+        {shown ? (
+          <img className={styles.banner} src={coverSrc(shown.cover_url)} onError={onCoverError} alt="" />
         ) : (
-          <div className={`${styles.banner} ${styles.defaultBanner}`} />
+          <div className={styles.banner} />
         )}
         <div className={styles.body}>
           <div className={styles.avatar}>
-            <Avatar seed={userId} label={name} src={shown?.avatar_url} size={112} loading={!shown} />
+            <Avatar src={shown?.avatar_url} size={112} loading={!shown} />
           </div>
           {shown ? (
             <>

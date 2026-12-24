@@ -11,16 +11,14 @@ import { useToast } from './Toast';
 import styles from './Composer.module.css';
 
 type Props = {
-  // アバターに使う（自分のユーザー ID と表示名）
-  userId: number;
-  name: string;
+  // 自分のプロフィール画像の URL
   avatarUrl?: string;
   // 自分の情報（/me）を読み込み中か
   loading: boolean;
   onPosted: (id: number) => void;
 };
 
-export function Composer({ userId, name, avatarUrl, loading, onPosted }: Props) {
+export function Composer({ avatarUrl, loading, onPosted }: Props) {
   const toast = useToast();
   const [content, setContent] = useState('');
   // 添える画像。投稿するときに S3 に上げる
@@ -77,7 +75,7 @@ export function Composer({ userId, name, avatarUrl, loading, onPosted }: Props) 
   return (
     <form className={styles.composer} onSubmit={submit}>
       {/* 投稿カードと同じ色になるよう、ユーザー ID をもとにする */}
-      <Avatar seed={userId} label={name} src={avatarUrl} size={42} ring loading={loading} />
+      <Avatar src={avatarUrl} size={42} ring loading={loading} />
       <div className={styles.body}>
         <label htmlFor="composer" className="visually-hidden">
           投稿の内容

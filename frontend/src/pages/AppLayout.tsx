@@ -9,6 +9,7 @@ import { DisplayNameDialog } from '../components/DisplayNameDialog';
 import { HomeIcon, LogoMark, LogoutIcon, UsersIcon } from '../components/Icons';
 import { useToast } from '../components/Toast';
 import { useMe } from '../hooks/useMe';
+import { coverSrc, onCoverError } from '../lib/defaultImages';
 import { UNNAMED_USER } from '../lib/limits';
 import styles from './AppLayout.module.css';
 
@@ -64,15 +65,15 @@ export function AppLayout({ session }: { session: Session }) {
       <div className={styles.layout}>
         {/* 広い画面では左の列、狭い画面では本文の上に横に並ぶ */}
         <aside className={styles.sidebar}>
-          <section className={me ? styles.profile : `${styles.profile} ${styles.loading}`} aria-label="自分">
-            {/* カバー画像があれば、上の帯をその画像にする */}
-            {me?.cover_url && <img className={styles.cover} src={me.cover_url} alt="" />}
+          <section className={styles.profile} aria-label="自分">
+            {/* 上の帯はカバー画像（未設定なら既定の画像）。/me を読み込むまでは無地 */}
+            {me && <img className={styles.cover} src={coverSrc(me.cover_url)} onError={onCoverError} alt="" />}
             <Link
               to={me ? `/profile/${me.id}` : '/'}
               className={styles.profileLink}
               title="自分のプロフィール"
             >
-              <Avatar seed={me?.id ?? session.email} label={myName} src={me?.avatar_url} size={52} ring loading={!me} />
+              <Avatar src={me?.avatar_url} size={52} ring loading={!me} />
               <div className={styles.profileText}>
                 <p className={styles.profileName}>{myName}</p>
                 <p className={styles.profileEmail}>{session.email}</p>
