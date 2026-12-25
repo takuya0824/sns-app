@@ -141,7 +141,7 @@ export function AuthPage() {
         <div className={styles.heroInner}>
           <div className={styles.brand}>
             <LogoMark size={36} />
-            <span>SNS App</span>
+            <span>Hitokoto</span>
           </div>
           <h1 className={styles.heroTitle}>
             いま考えていることを、
@@ -163,7 +163,7 @@ export function AuthPage() {
         <div className={styles.card}>
           <div className={styles.mobileBrand}>
             <LogoMark size={32} />
-            <span>SNS App</span>
+            <span>Hitokoto</span>
           </div>
 
           {mode === 'confirm' ? (

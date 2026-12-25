@@ -1,6 +1,6 @@
 # sns-app
 
-投稿の作成・閲覧・編集・削除と、Cognito によるユーザー登録・ログインができる SNS アプリ。Go の REST API と、React + TypeScript の画面で構成する。
+投稿の作成・閲覧・編集・削除と、Cognito によるユーザー登録・ログインができる SNS アプリ（画面での名前は Hitokoto）。Go の REST API と、React + TypeScript の画面で構成する。
 
 ## 主な機能
 
@@ -13,6 +13,20 @@
 - 投稿の文字数のカウンター、その場での編集、確認ダイアログ付きの削除。⌘ / Ctrl + Enter で投稿・保存、Esc で編集の取り消し
 - 表示名が未設定のユーザーには、設定を促す
 - ライト / ダークモード（OS の設定に合わせる）とスマートフォンの幅に対応
+
+## スクリーンショット
+
+ログイン画面（ログインと新規登録をタブで切り替える）
+
+![ログイン画面](./docs/images/screenshot-login.png)
+
+タイムライン（左に自分のカードと「すべて」「フォロー中」、右に投稿欄と投稿の一覧。投稿には画像を添えられ、自分の投稿だけ編集・削除のメニューが出る）
+
+![タイムライン](./docs/images/screenshot-home.png)
+
+プロフィール（カバー画像・プロフィール画像・自己紹介と、そのユーザーの投稿。他人のプロフィールではフォローできる）
+
+![プロフィール](./docs/images/screenshot-profile.png)
 
 ## 技術スタック
 
@@ -84,7 +98,7 @@ sns-app/
 ├── compose.yaml             # ローカル開発用の MySQL と LocalStack（S3）
 ├── Dockerfile               # API のイメージ（distroless。.dockerignore でビルドに要るファイルだけを送る）
 ├── .env.example             # 環境変数サンプル
-└── docs/images/             # README の画像（アーキテクチャ構成図）
+└── docs/images/             # README の画像（スクリーンショット・アーキテクチャ構成図）
 ```
 
 ## 必要な環境
