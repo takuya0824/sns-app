@@ -8,7 +8,7 @@ export function useMe() {
 
   useEffect(() => {
     const ac = new AbortController();
-    // 失敗しても画面は session.email で表示を続ける（401 は AuthProvider がログアウトさせる）
+    // 失敗したら名前は空のまま（401 は AuthProvider がログアウトさせる）
     getMe(ac.signal).then(setMe, () => {});
     return () => ac.abort();
   }, []);

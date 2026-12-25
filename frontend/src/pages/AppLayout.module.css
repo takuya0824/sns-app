@@ -115,22 +115,13 @@
   max-width: 100%;
 }
 
-.profileName,
-.profileEmail {
+.profileName {
   margin: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.profileName {
   font-size: 16px;
   font-weight: 800;
-}
-
-.profileEmail {
-  color: var(--text-subtle);
-  font-size: 13px;
 }
 
 .logout {
@@ -239,11 +230,5 @@
     justify-content: center;
     height: 40px;
     font-size: 14px;
-  }
-}
-
-@media (max-width: 520px) {
-  .profileEmail {
-    display: none;
   }
 }

@@ -2,7 +2,6 @@ import { Link, NavLink, Outlet, useOutletContext } from 'react-router';
 import { logout } from '../api/endpoints';
 import type { Me } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
-import type { Session } from '../auth/session';
 import { Avatar } from '../components/Avatar';
 import { IconButton } from '../components/Button';
 import { DisplayNameDialog } from '../components/DisplayNameDialog';
@@ -15,7 +14,6 @@ import styles from './AppLayout.module.css';
 
 // 各画面（Outlet）に渡すもの。useLayout() で受け取る
 type LayoutContext = {
-  session: Session;
   // 読み込むまでは null
   me: Me | null;
   setMe: (me: Me) => void;
@@ -31,13 +29,14 @@ const NAV = [
 ];
 
 // ログインしているときの画面の枠（ヘッダーと左の列）。中身は URL ごとの画面（Outlet）
-export function AppLayout({ session }: { session: Session }) {
+export function AppLayout() {
   const { signOut } = useAuth();
   const toast = useToast();
   const { me, setMe } = useMe();
   // 表示名が未設定（表示名の機能より前に登録したユーザー）なら、設定するまで閉じられないダイアログを出す
   const nameRequired = me !== null && me.display_name === '';
-  const myName = me?.display_name || (me ? UNNAMED_USER : session.email);
+  // /me を読み込むまでは空（アバターや帯と同じく、仮の表示を出さない）
+  const myName = me ? me.display_name || UNNAMED_USER : '';
 
   // API でセッションを取り消してから、画面をログアウトの状態にする。
   // 失敗したら Cookie が残っている可能性があるので、ログインしたままにする（Cookie は JavaScript から消せない）。
@@ -76,7 +75,6 @@ export function AppLayout({ session }: { session: Session }) {
               <Avatar src={me?.avatar_url} size={52} ring loading={!me} />
               <div className={styles.profileText}>
                 <p className={styles.profileName}>{myName}</p>
-                <p className={styles.profileEmail}>{session.email}</p>
               </div>
             </Link>
             <IconButton label="ログアウト" onClick={handleLogout} className={styles.logout}>
@@ -95,7 +93,7 @@ export function AppLayout({ session }: { session: Session }) {
         </aside>
 
         <main className={styles.main}>
-          <Outlet context={{ session, me, setMe } satisfies LayoutContext} />
+          <Outlet context={{ me, setMe } satisfies LayoutContext} />
         </main>
       </div>
 
