@@ -6,7 +6,7 @@ type AuthContextValue = {
   session: Session | null;
   // ログアウトした理由（ログイン画面に表示する）
   notice: string | null;
-  signIn: (email: string, expiresAt: string) => void;
+  signIn: (expiresAt: string) => void;
   signOut: (notice?: string) => void;
   clearNotice: () => void;
 };
@@ -17,8 +17,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(() => loadSession());
   const [notice, setNotice] = useState<string | null>(null);
 
-  const signIn = useCallback((email: string, expiresAt: string) => {
-    const next = createSession(email, expiresAt);
+  const signIn = useCallback((expiresAt: string) => {
+    const next = createSession(expiresAt);
     saveSession(next);
     setSession(next);
     setNotice(null);

@@ -62,7 +62,7 @@ export function AuthPage() {
     setLoginFailed(false);
     try {
       const res = await login(email.trim(), password);
-      signIn(email.trim(), res.expires_at);
+      signIn(res.expires_at);
     } catch (err) {
       setLoginFailed(!(err instanceof ApiError && err.status === 0));
       setBanner({
@@ -119,7 +119,7 @@ export function AuthPage() {
         // 登録した直後なら、そのままログインする
         const res = await login(email.trim(), pendingPassword);
         setPendingPassword(null);
-        signIn(email.trim(), res.expires_at);
+        signIn(res.expires_at);
         return;
       }
       setPassword('');
