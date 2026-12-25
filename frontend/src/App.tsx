@@ -22,7 +22,7 @@ function Screen() {
   return (
     <Routes>
       {/* ログインし直すたびに作り直す */}
-      <Route element={<AppLayout key={session.expiresAt} session={session} />}>
+      <Route element={<AppLayout key={session.expiresAt} />}>
         <Route index element={<TimelinePage scope="all" />} />
         <Route path="following" element={<TimelinePage scope="following" />} />
         <Route path="profile/:userId" element={<ProfilePage />} />
