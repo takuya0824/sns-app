@@ -57,7 +57,7 @@ export function AppLayout({ session }: { session: Session }) {
         <div className={styles.headerInner}>
           <Link to="/" className={styles.brand}>
             <LogoMark size={30} />
-            <span>SNS App</span>
+            <span>Hitokoto</span>
           </Link>
         </div>
       </header>

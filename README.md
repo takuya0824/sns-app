@@ -1,6 +1,6 @@
 # sns-app
 
-投稿の作成・閲覧・編集・削除と、Cognito によるユーザー登録・ログインができる SNS アプリ。Go の REST API と、React + TypeScript の画面で構成する。
+投稿の作成・閲覧・編集・削除と、Cognito によるユーザー登録・ログインができる SNS アプリ（画面での名前は Hitokoto）。Go の REST API と、React + TypeScript の画面で構成する。
 
 ## 主な機能
 
